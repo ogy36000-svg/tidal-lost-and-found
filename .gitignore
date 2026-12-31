@@ -1,0 +1,17 @@
+node_modules/
+offline/
+blender/output/
+blender/*.png
+blender/*.jpg
+blender/*.webp
+blender/cam*.json
+*.blend*
+*.zip
+*.log
+*.mp4
+.DS_Store
+Thumbs.db
+.env
+.env.*
+__pycache__/
+*.pyc
