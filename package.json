@@ -1,0 +1,20 @@
+{
+  "name": "tidal-lost-and-found",
+  "version": "1.0.0",
+  "private": true,
+  "description": "潮汐失物处 · 一段七月三十二日的梦核全景冒险",
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "preview": "node scripts/preview.cjs",
+    "test": "node --test tests/site.test.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
