@@ -1,6 +1,21 @@
-# Blender 场景制作
+# 2.0 连续地图
 
-脚本适配 Blender 4.2.1 LTS。游戏已附带渲染好的全景，普通玩家可以直接打开网页。
+[直接下载 Blender 工程](https://ogy36000-svg.github.io/tidal-lost-and-found/Tidal-Walk-2.blend)。文件使用 Blender 4.2.1 LTS 制作，五个梦境沿 Y 轴顺次排列。第六个集合是夜花，为避免惊吓，视口和渲染默认都关闭。第七个集合含五台相机和区域光。标牌图集已打包到文件中。
+
+这是游戏地图与角色造型的静态可编辑快照。水面、灯光和材质用 Blender 节点重建，外观和实时游戏会有差异。移动、交互、追逐、关节动作及音乐在游戏源码中实现。场景内部分建筑合并为网格，在编辑模式下可按松散块分离。
+
+要从源码重建，在仓库根目录先执行 `npm ci` 和 `npm run build`。导出还需要 Node.js 可访问 Playwright 及 Edge。也可把环境变量 BROWSER_CHANNEL 设为本机已有的 Chromium 浏览器通道。
+
+```sh
+node blender/capture.cjs blender/output
+blender --background --factory-startup --python-exit-code 1 --python blender/walk.py -- blender/output
+```
+
+导出器以本地文件向独立浏览器提供游戏内容，将网格和贴图写入指定目录。工程生成在该目录的上一级，文件名为 `潮汐失物处_连续五境.blend`。重建会更新同名工程，手工修改时请另存。
+
+## 1.0 全景摄影工程
+
+以下流程用于旧版本的场景和画册。
 
 在此目录中运行 Blender。示例把泳池作为第 0 景，后面依次为旅社、教室、车站、灯塔，编号 1 至 4。
 
@@ -22,4 +37,4 @@ blender -b --factory-startup --python-exit-code 5 -P director.py
 
 每景含一段 144 帧、24 fps 的相机运动，第 72 帧为主构图。用 Blender 顶部的场景菜单切换。工程默认面向 NVIDIA OptiX，其他硬件可改用 CPU 和 OpenImageDenoise。
 
-若要替换游戏画面，可安装 Python 包 `imageio-ffmpeg` 后运行 `python encode.py`，将新生成的 `p??.webp`、`a?.webp` 放入 `docs/assets/`，`v?.webp` 放入 `preview/`。同时将坐标文件 `cam?.json` 复制到 `src/` 并在项目根目录重新构建。若移动了失物，记得同步修改 `src/play.js` 中的坐标。
+若要替换 1.0 版游戏画面，可安装 Python 包 `imageio-ffmpeg` 后运行 `python encode.py`，将新生成的 `p??.webp`、`a?.webp` 放入 `docs/assets/`，`v?.webp` 放入 `preview/`。同时将坐标文件 `cam?.json` 复制到 `src/` 并在项目根目录重新构建。若移动了失物，记得同步修改 `src/play.js` 中的坐标。

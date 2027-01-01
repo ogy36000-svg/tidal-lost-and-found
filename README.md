@@ -1,50 +1,53 @@
 # 潮汐失物处 · Tidal Lost & Found
 
-**[点这里开始游戏](https://ogy36000-svg.github.io/tidal-lost-and-found/)**　·　[下载离线版与制作素材](https://github.com/ogy36000-svg/tidal-lost-and-found/releases/latest)　·　[声音与署名](CREDITS.md)
+**[打开游戏](https://ogy36000-svg.github.io/tidal-lost-and-found/?v=2)**　·　[下载离线包](https://ogy36000-svg.github.io/tidal-lost-and-found/Tidal-Walk-2.zip)　·　[下载 Blender 地图](https://ogy36000-svg.github.io/tidal-lost-and-found/Tidal-Walk-2.blend)　·　[声音与署名](CREDITS.md)
 
-> 七月三十二日。海水漫进了学校，最后一班车还没开。你有一天时间，找回落在夏天的五件东西。
+> 1998 年 7 月 32 日。教室的椅子飘到了半空，末班车还在等一通电话。
 
-[![潮汐失物处 · 点击封面进入游戏](docs/cover.jpg)](https://ogy36000-svg.github.io/tidal-lost-and-found/)
+[![在水厅里望向旅社](preview/walk-pool.jpg)](https://ogy36000-svg.github.io/tidal-lost-and-found/?v=2)
 
-| 手机扫码进入 | 第一次玩 |
+## 第一次玩
+
+在标题页保留「纯浏览」，点「走入梦境」。沿泳池对面的暖光上楼，绕过行李箱，穿过教室和海底站台，就能走到海边。五个梦境都在同一张地图里，随时可以回头。靠近红色失物时会出现拾取提示。五件都带到栈桥尽头，会看到另一段结局。
+
+想专心看景，在电脑按 **G**，或点手机摇杆上方的双箭头。自动行走时仍能转头和拾取，推摇杆或按移动键就能接手。设备性能有限时，暂停后把画质切到「流畅」。晃动、音量和转向速度都能调。
+
+| 电脑 | 手机 |
 | --- | --- |
-| <img src="preview/play-qr.png" width="150" alt="游戏网址二维码"> | 电脑和手机浏览器都能玩，建议使用支持 WebGL 2 的 Chrome、Edge 或 Safari。<br><br>默认 **纯浏览**，没有怪物、突脸或倒计时。只想看风景时，在「选择梦境」里点「自动游览五景」。 |
+| WASD 移动，Shift 跑，空格跳，C 蹲 | 左摇杆移动，推到底奔跑，右下角跳跃 |
+| 鼠标转头，未锁定时按住拖动，也可用方向键 | 右半屏滑动，能和左摇杆同时操作 |
+| E 或左键拾取，F 打开或关闭手电 | 点拾取或手电筒图标 |
+| Esc 或 P 暂停，H 隐藏界面，Q 回到纯浏览 | 右上角暂停，有恐怖元素时可点「安心」 |
 
-## 从一颗气球开始
-
-1. 用手指或鼠标拖动画面环顾。点「走近水面」，找到红气球。
-2. 直接点中物件，或先点「提示位置」再点白圈。继续前进，回答一道与眼前场景有关的记忆题。
-3. 打开失物簿回顾线索。五件失物全部认领后，可以看到完整结局。纯浏览可以跳过谜题。
-
-每个梦境有三个固定视点，共 15 处 360° 全景。浏览器在本地保存进度。换设备、浏览器或清空站点数据会影响续玩。
-
-| 强度 | 你会遇到什么 |
+| 恐怖程度 | 体验 |
 | --- | --- |
-| 纯浏览 | 安心看景、自由选关、可跳过寻物 |
-| 微凉 | 冷光、门响与室内回声，没有人影 |
-| 疑影 | 远处短暂出现的人影，不会贴脸 |
-| 追逐 | 限时驱散，部分失物会触发突然贴脸和声响 |
-| 梦魇 | 更频繁的多方向袭击，反应时间更短 |
+| 纯浏览 | 默认档。无追逐者、突脸和倒计时 |
+| 微凉 | 灯光偏冷，有低沉环境声，无怪物 |
+| 疑影 | 夜花在远处出现，接近前消失 |
+| 追逐 | 夜花会追上来。拉开距离或用手电照住它，被追上会突脸 |
+| 梦魇 | 再次出现更快，照射时间更长，含强烈突脸 |
 
-**随时点「安心」或按 Q 回到纯浏览，保留进度。** 追逐时按空格或点「照亮它」。最后两档含无法预先驱散的惊吓，进入前会再次确认。
+单人网页游戏，适用支持 WebGL 2 的电脑和手机浏览器，推荐手机横屏。浏览器在本机记录位置和失物，重新打开时默认纯浏览。换设备或清除网站数据会影响存档。电脑也能解压离线包，双击 `index.html` 游玩。
 
-电脑快捷键：W / S 前进与返回，方向键转头，E 调查中心，H 显示提示，Esc 暂停。暂停时可调音量、关闭晃动、切换省电模式。
+## 途中
 
-## 五景画册
-
-| 退潮游泳馆 | 昨天旅社 |
+| 昨天旅社 | 暑假延长 |
 | --- | --- |
-| ![泳池拱门中的红气球](preview/v0.webp) | ![旅店的钟和行李车](preview/v1.webp) |
-| **暑假延长** | **海底末班车** |
-| ![草丛里的课桌](preview/v2.webp) | ![月水母与站台](preview/v3.webp) |
+| ![旅店的钟和行李](preview/walk-inn.jpg) | ![课桌与飞椅](preview/walk-grass.jpg) |
+| **海底末班车** | **归航灯塔** |
+| ![水母与车厢](preview/walk-train.jpg) | ![栈桥和纸船](preview/walk-pier.jpg) |
 
-**归航灯塔**
+[![手机扫码进入游戏](preview/play-qr.png)](https://ogy36000-svg.github.io/tidal-lost-and-found/?v=2)
 
-![栈桥尽头的灯塔](preview/v4.webp)
+## 设计与制作
 
-## 本地运行与修改
+从[高小晟的梦核场景](https://www.bilibili.com/video/BV1YhCkzPENn/)中研究了水厅明暗和反射（2–6 秒）、门后的草地和斜射光（16–22 秒）、楼梯与悬浮家具（27–39 秒）。[Blender 制作演示](https://www.bilibili.com/video/BV1Nbhk6GERE/)作为建模流程参考。地图和夜花为原创。
 
-从 [Releases](https://github.com/ogy36000-svg/tidal-lost-and-found/releases) 下载离线游戏包，解压后双击 `index.html` 即可。修改代码时，在项目根目录使用 Node.js 18 或以上版本运行以下命令。
+操作参考了 [Minecraft 的触屏说明](https://www.minecraft.net/en-us/article/minecraft-controls)，把移动与转头分给左右手。水中速度和混响变化参考 [POOLS](https://store.steampowered.com/app/2663530/POOLS/)。高档位的避让玩法参考 [Escape the Backrooms](https://store.steampowered.com/app/1943950/Escape_the_Backrooms/)。音乐及音效取自已有乐曲、录音和授权素材包。
+
+## 本地构建
+
+在项目根目录使用 Node.js 18 或以上版本。
 
 ```sh
 npm ci
@@ -53,14 +56,14 @@ npm test
 npm run preview
 ```
 
-打开 [本地预览](http://127.0.0.1:4173/)。网页版本按需加载资源，离线版本把所有画面和录音放进一个文件。
+打开 [本地预览](http://127.0.0.1:4173/)。网页使用 Three.js 实时绘制网格、涟漪和倒影。网页版本按需加载声音，离线游戏将录音嵌入同一个 HTML 文件。两者均可独立游玩。
 
-| 目录 | 用途 |
+| 文件 | 内容 |
 | --- | --- |
-| `src/` | 交互、剧情、声音、Three.js 场景与相机坐标 |
-| `docs/` | GitHub Pages 发布目录，包含全景和音频 |
-| `offline/` | 构建后生成的单文件游戏 |
-| `blender/` | [Blender 程序建模、材质和相机生成脚本](blender/README.md) |
-| `preview/` | 画册预览与扫码入口 |
+| `src/play.js`、`src/ui.html` | 键鼠、触控、移动、存档和拾取 |
+| `src/map.js`、`src/scene.js`、`src/geometry.js` | 路线、碰撞、场景和道具 |
+| `src/body.js`、`src/visitor.js` | 玩家和夜花的关节动画及追逐逻辑 |
+| `src/light.js`、`src/render.js`、`src/audio.js` | 着色器、反射、相机与声音 |
+| [Blender 制作说明](blender/README.md) | 可编辑地图、相机和材质的生成方式 |
 
-游戏由 Blender Cycles 渲染环境，Three.js 实时绘制全景、浮尘、水纹与追逐者。录音与乐曲的来源、授权和修改说明见 [CREDITS.md](CREDITS.md)。
+[1.0 版全景游戏和早期预告](https://github.com/ogy36000-svg/tidal-lost-and-found/releases/tag/v1.0.0) 保留在历史发布页。旧全景素材和相机坐标只供早期版本使用。

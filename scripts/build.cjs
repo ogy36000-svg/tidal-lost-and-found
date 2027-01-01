@@ -5,9 +5,7 @@ const path = require('node:path')
 const esbuild = require('esbuild')
 process.chdir(path.join(__dirname,'..'))
 const template = fs.readFileSync('src/ui.html','utf8')
-const positions = Array.from({length:5},(_,i)=>JSON.parse(fs.readFileSync('src/cam'+i+'.json','utf8')))
 const files = [
-  ...fs.readdirSync('docs/assets').filter(v=>v.endsWith('.webp')).sort(),
   ...fs.readdirSync('docs/assets/sound').filter(v=>v.endsWith('.mp3')).sort().map(v=>'sound/'+v)
 ]
 async function build(offline){
@@ -22,15 +20,14 @@ async function build(offline){
     plugins:[{name:'game-assets',setup(ctx){
       ctx.onResolve({filter:/^\.\/media\.js$/},()=>({path:'media',namespace:'virtual'}))
       ctx.onLoad({filter:/.*/,namespace:'virtual'},()=>({
-        contents:'export const data='+JSON.stringify(data)+';export const positions='+JSON.stringify(positions)+';'
+        contents:'export const data='+JSON.stringify(data)+';'
       }))
     }}]
   })
   let html=template.replace('/*BUNDLE*/',()=>bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'))
   if(!offline) html=html.replace('</head>',[
-    '<link rel="preload" as="image" href="assets/a0.webp">',
     '<meta property="og:title" content="潮汐失物处 · Tidal Lost & Found">',
-    '<meta property="og:description" content="七月三十二日，来五个梦境中找回遗落的夏天。默认纯浏览，可在手机或电脑上玩。">',
+    '<meta property="og:description" content="第一人称走过五个相连的梦境，找回遗落的夏天。默认纯浏览，可在手机或电脑上玩。">',
     '<meta property="og:type" content="website">',
     '<meta property="og:image" content="https://ogy36000-svg.github.io/tidal-lost-and-found/cover.jpg">',
     '<meta name="twitter:card" content="summary_large_image">',

@@ -5,3 +5,5 @@
 *.png binary
 docs/index.html linguist-generated=true
 docs/index.html -diff
+docs/Tidal-Walk-2.blend binary
+docs/Tidal-Walk-2.zip binary

@@ -43,21 +43,21 @@ export function mixer(){
    src.start(now)
   }catch(e){console.warn('录音解码失败',n,e)}
  }
- function stop(){
+ function stop(fade=.037){
   token++
   if(!ctx)return
   const now=ctx.currentTime
   for(const {src,g} of [...amb,...effects]){
-   g.gain.cancelScheduledValues(now);g.gain.setTargetAtTime(0,now,.037)
-   try{src.stop(now+.18)}catch{}
+   g.gain.cancelScheduledValues(now);g.gain.setTargetAtTime(0,now,fade)
+   try{src.stop(now+fade*5)}catch{}
   }
   amb=[];effects=[]
  }
  function scene(i,level){
   if(!init())return
-  stop();chapter=i
-  space.delayTime.value=[.19,.12,.07,.28,.09][i]
-  echo.gain.value=[.38,.28,.14,.34,.08][i]
+  stop(.45);chapter=i
+  space.delayTime.setTargetAtTime([.18,.095,.052,.24,.071][i],ctx.currentTime,.16)
+  echo.gain.setTargetAtTime([.37,.21,.12,.34,.08][i],ctx.currentTime,.15)
   const bg=(n,v,r=1)=>play(n,v,r,0,0,true)
   if(i===0)bg('tide',.58,.79)
   if(i===1)bg('train',.18,.57)
@@ -71,7 +71,17 @@ export function mixer(){
  toggle(){init();off=!off;if(out)out.gain.setTargetAtTime(off?0:volume,ctx.currentTime,.03)},
  volumeTo(v){volume=v;off=v===0;if(out)out.gain.setTargetAtTime(v,ctx.currentTime,.06)},
  duck(v){if(ctx)for(const a of amb)a.g.gain.setTargetAtTime(a.v*v,ctx.currentTime,.16)},
- step(){for(let i=0;i<3;i++)play(['step','soft','grass','step','wood'][chapter],.38,.88+.21*Math.random(),i%2?.14:-.14,i*.245)},
+ step(side,v=1){
+  play(['step','soft','grass','step','wood'][chapter],v*.31,.82+.23*Math.random(),side*.13)
+  if(chapter===0)play('coat',v*.13,1.14+.21*Math.random(),side*.23)
+ },
+ cross(i,dir){
+  // Staggered cloth rush, low train resonance and the incoming room's tone.
+  play('coat',.47,.48,dir*-.48)
+  play('page',.36,.41,dir*.42,.085)
+  play('chime',.24,[.83,.71,1.11,.59,.94][i],.04,.23)
+  if(i===3||i===0)play('bell',.11,.57,0,.15)
+ },
  shock(kind){play(['strike','shut','hit'][kind],.8,.77);play('bell',.38,.47,0,.06);play('coat',.63,.62)},
  quiet(v){if(ctx)out.gain.setTargetAtTime(v||off?0:volume,ctx.currentTime,.025)}}
 }

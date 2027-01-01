@@ -15,3 +15,5 @@ Thumbs.db
 .env.*
 __pycache__/
 *.pyc
+!docs/Tidal-Walk-2.zip
+!docs/Tidal-Walk-2.blend

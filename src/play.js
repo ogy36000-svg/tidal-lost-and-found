@@ -1,378 +1,302 @@
-import {data,positions} from './media.js'
+import {createRenderer} from './render.js'
+import {playerBody} from './body.js'
 import {mixer} from './audio.js'
-import {createScene,wrap} from './scene.js'
-const $=id=>document.getElementById(id),show=(id,v=true)=>$(id).hidden=!v,html=(id,s)=>$(id).innerHTML=s,click=(id,f)=>$(id).onclick=f
-const paths={
- right:'M3 12h18m-7-7 7 7-7 7',left:'M21 12H3m7-7-7 7 7 7',pause:'M8 5v14m8-14v14',x:'M5 5l14 14M5 19 19 5',book:'M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14',view:'M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5M8 12a4 4 0 1 1 8 0 4 4 0 1 1-8 0',on:'M2 9h4l5-4v14l-5-4H2ZM15 9q3 3 0 6m3-9q6 6 0 12',off:'M2 9h4l5-4v14l-5-4H2Zm14 0 6 6m0-6-6 6',ok:'M4 12l5 5L20 6',down:'M12 3v17M5 13l7 7 7-7'}
-const icon=k=>'<svg viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
-document.querySelectorAll('[data-i]').forEach(b=>b.innerHTML=icon(b.dataset.i))
-const story=[
- ['退潮游泳馆','红气球',[1.68,6,1.94],'沿着水道，找一颗没有飞走的红气球。','你记得气球的颜色吗？',['蓝色','红色','黄色'],1,'你把它系在分道线上，说等退潮就来接我。','走近水面','游到台阶','穿过拱门'],
- ['昨天旅社','停摆的钟',[-1.06,5.93,1.62],'有一只钟没有挂在墙上。','钟下的行李车上叠了几只箱子？',['两只','四只','三只'],2,'三只行李箱，两大一小。你替我把夏天也装了进去。','穿过门廊','走过行李车','走向白光'],
- ['暑假延长','红纸飞机',[-1.13,3.91,1.77],'白色的机群里，有一架颜色不同。','黑板上写着七月几号？',['32 日','31 日','27 日'],0,'纸飞机上写着，如果多放一天假，我们就坐火车去看海。','走入花丛','靠近钢琴','推开教室门'],
- ['海底末班车','红电话',[1.89,3.66,1.64],'月水母在右边。一部红电话在等你。','我们约在几号站台？',['08','04','01'],1,'电话里传来小时候的声音。快来，船要开了。','走向站牌','走过电话亭','登上末班车'],
- ['归航灯塔','红纸船',[-1.05,10.59,1.68],'所有的船都在返航。找出红色的那一只。','面向灯塔时，太阳在哪边？',['左边','右边','头顶'],0,'船底有两个名字。一个是我，一个也是我。','踏上栈桥','走到桥心','推开灯塔的门']
-]
-const levels=['纯浏览','微凉','疑影','追逐','梦魇']
-const intro=['没有怪物、突脸或倒计时，可以随意看风景。','光线变冷，偶尔有门响。没有怪物和突脸。','远处有影子，靠近前会消散。没有突脸。','有追逐、近距离突脸与突然声响，可用光驱散。','频繁突脸、变向袭击与短时追逐，反应时间更短。']
-const sound=mixer(),S={chapter:0,yaw:0,pitch:0,time:0,fade:0,light:0,level:0,attack:0,panic:0,progress:0,kind:0,film:true,zoom:0,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches}
-let game,playing=false,busy=false,viewing=false,auto=false,n=0,sceneTime=0,tourTime=0,level=0,pending=0,low=false,mark=false,aim=null,drag,keys={},mod=null,got=[],solved=[],times=[],wins=0,caught=0,threat=0,attackTime=0,method='',tick=0,warning=0,toastTimer,cursor,freeze=0,armed=0,seen=new Set(),choosing=false
-const num=i=>'0'+(i+1),line=()=>story[S.chapter],count=()=>solved.filter(Boolean).length,delay=ms=>new Promise(r=>setTimeout(r,ms)),clamp=(x,l,h)=>Math.max(l,Math.min(h,x))
-const pref='tidal-lost-and-found-save-v1'
+import {world} from './scene.js'
+import {visitor} from './visitor.js'
+import {site,sites,floor,items,pathX,slide,detour} from './map.js'
+import {cos,sin,clamp,damp,PI} from './geometry.js'
+import {data} from './media.js'
+const $=id=>document.getElementById(id),canvas=$('view'),sound=mixer()
+const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0&&innerWidth<1100
+const saveKey='tidal.walk.2'
+const names=['纯浏览','微凉','疑影','追逐','梦魇']
+const notes=['没有怪物、追逐和突脸。随时可以回头。','光线变冷，偶尔听见异响。没有怪物。','夜花偶尔在远处现身。不会追你。','含追逐和突脸。用手电照住夜花，或跑开。','频繁追逐和强烈突脸。要持续照射才安全。']
+const fresh=()=>({x:0,s:-1.22,yaw:0,pitch:-.046,found:[],ended:false})
+const p={...fresh(),level:0,panic:0,burst:0,flash:false,auto:false}
+let body,saved
+try{
+ let v=JSON.parse(localStorage.getItem(saveKey))
+ if(v&&Array.isArray(v.found)&&[v.x,v.s,v.yaw,v.pitch].every(Number.isFinite)&&v.s>=-5&&v.s<140)saved=v
+}catch{}
+let state='title',fromTitle=false,world3,r,ghost,time=0,elapsed=0,nextStep=0,walk=0,travel=0,pace=0,vx=0,vs=0,vy=0,jumpY=0,eyeHeight=1.59
+let flashPower=0,setting=0,sway=!matchMedia('(prefers-reduced-motion)').matches,sensitivity=1,quality=1,near=-1,captionTime=-1,chapter=0
+let alternate=[],reroute=0,keys=new Set(),joy=[0,0],finger=null,drag=null,lookTimer=0,locked=false,crouch=false,headstart=0,started=false,autoLost=0,frameCount=0,frameTime=0,previous=0,side=1,storeTime=0,gateDelay=0
+const show=(id,flag)=>$(id).hidden=!flag
+function tell(str,seconds=3.3){
+ $('caption').textContent=str;$('caption').style.opacity='1';captionTime=elapsed+seconds
+}
+function sync(){
+ $('levelName').textContent=names[p.level]
+ $('note').textContent=notes[p.level]
+ $('begin').textContent=saved?'继续梦境':'走入梦境'
+ show('new',!!saved)
+ show('front',state==='title');show('options',state==='pause');show('hud',state==='play')
+ $('progress').textContent=String(p.found.length).padStart(2,'0')+' / 05'
+ $('sway').textContent='行走晃动　'+(sway?'开':'关')
+ $('quality').textContent='画质　'+['自动','流畅','高清'][setting]
+ $('torch').classList.toggle('on',p.flash);$('follow').classList.toggle('on',p.auto)
+ show('safe',p.level>0);show('easy',p.level>0)
+ $('optTitle').textContent=fromTitle?'操作与设置':sites[site(p.s)]+'　/　'+names[p.level]
+ $('resume').textContent=fromTitle?'返回':'继续行走'
+ show('home',!fromTitle)
+}
 function save(){
- try{localStorage.setItem(pref,JSON.stringify({got,solved,chapter:S.chapter,node:n}))}catch{}
+ if(!started||state==='title')return
+ const {x,s,yaw,pitch,found,ended}=p
+ saved={x,s,yaw,pitch,found:[...found],ended}
+ try{localStorage.setItem(saveKey,JSON.stringify(saved))}catch{}
 }
-function read(){
- try{let v=JSON.parse(localStorage.getItem(pref));if(v&&Array.isArray(v.solved)&&Array.isArray(v.got)&&Number.isInteger(v.chapter)&&story[v.chapter]&&[0,1,2].includes(v.node))return v}catch{}
+function capture(){
+ if(!touch&&!document.pointerLockElement&&canvas.requestPointerLock){
+  try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
+ }
 }
-function tip(s,ms=2400){
- clearTimeout(toastTimer);show('toast',!!s);$('toast').textContent=s;toastTimer=setTimeout(()=>show('toast',false),ms)
+function release(){
+ keys.clear();finger=null;drag=null;joy=[0,0];$('nub').style.transform=''
+ vx=vs=0;locked=false
+ if(document.pointerLockElement)document.exitPointerLock()
 }
-function shut(){show('modal',false);mod=null;keys={};choosing=false;if(playing&&!threat)sound.duck(1)}
-function popup(name,s,onClose=shut,wide=false){
- mod={name,close:onClose};drag=null;keys={};tip('');show('modal');sound.duck(.28)
- $('panel').className=wide?'wide':''
- html('panel','<button class="icon" id="x" aria-label="关闭">'+icon('x')+'</button>'+s)
- $('panel').scrollTop=0;click('x',onClose)
+function title(){
+ save();release();state='title';fromTitle=false;ghost.dismiss(p);sound.stop()
+ Object.assign(p,fresh(),{flash:false,auto:false,burst:0})
+ $('hud').className='';$('warning').textContent='';sync()
 }
-const title=(id,txt)=>'<div class="eyebrow"><i class="dot"></i><small>'+id+'</small></div><h2>'+txt+'</h2>'
-const btn=(id,txt,cls='action')=>'<button class="'+cls+'" id="'+id+'">'+txt+'</button>'
-function slots(el,desc,lev,select){
- html(el,levels.map((v,i)=>'<button aria-pressed="'+(lev===i)+'" class="'+(lev===i?'on':'')+'">'+v+'</button>').join(''))
- ;[...$(el).children].forEach((b,i)=>b.onclick=()=>select(i))
- $(desc).textContent=intro[lev]
-}
-function choose(i){pending=i;slots('levels','desc',i,choose)}
-function soundButton(){html('music',icon(sound.on?'on':'off'));$('music').title=sound.on?'关闭声音':'打开声音'}
-function home(){
- shut();playing=false;viewing=auto=false;resetDanger();sound.stop();tip('');drag=null;keys={};show('hud',false);show('photoexit',false);show('home');show('cover');show('wait',false)
- choose(0);soundButton()
- const last=read();if(last){solved=last.solved;got=last.got}
- html('start',(last&&last.solved.some(Boolean)&&last.solved.filter(Boolean).length<5?'继续入梦':'开始入梦')+icon('right'))
-}
-function help(){
- popup('help',title('FIELD GUIDE','第一场梦')+'<p>拖动画面环顾，点下方按钮向前走。到第二个位置，点画面中的失物。到第三个位置，回想刚才的细节，答对就能带回一段记忆。</p><p>迷路时点「提示」，镜头会帮你找。纯浏览可以跳过题目，随时选景，点取景框可隐藏界面。</p><p>追逐时，等「照亮它」出现就点按或按空格。有些突脸无法提前驱散，随时点「安心」或按 Q 可切回纯浏览。</p><p class="quiet">电脑也可按 W / S 走动，方向键转头，E 调查，Esc 暂停。建议第一次用低音量。</p>'+btn('ok','知道了','primary'));click('ok',shut)
-}
-function credits(){
- popup('credits',title('CREDITS','潮汐失物处')+'<p>原创场景与故事 · Blender Cycles × Three.js<br>五处梦境 · 十五个全景位置 · 1998 年的暑假</p><p class="quiet">钢琴曲 “Evening Fall (Piano)” — Kevin MacLeod (<a href="https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100235" target="_blank" rel="noopener">incompetech.com</a>)，按 <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> 授权。节选、转码、调整响度和淡入淡出。</p><p class="quiet">实录 · PDSounds 公有领域<br>earthcalling — On a pebble beach<br>jc — Bird singing<br>ezwa — Trains through a railway station</p><p class="quiet">拟音与界面音 · Kenney，Impact Sounds / RPG Audio / Interface Sounds，CC0。使用录音回放、变速、声像与延迟效果。未用生成式音频。</p>'+btn('license','查看引擎许可'))
- click('license',()=>popup('license',title('MIT','Three.js')+'<p class="quiet">'+data.license+'</p>',credits))
-}
-function confirmStart(i,fn,cancel){
- if(i<3){fn();return}
- popup('warning',title('CONTENT WARNING',levels[i]+'模式')+'<p>'+intro[i]+' 包含贴脸面具、镜头晃动和突然的声效。按 Q 或点右上角「安心」，可以立即撤掉威胁。</p><div class="row">'+btn('yes','确认进入','primary')+btn('no','返回','ghost')+'</div>',cancel)
- click('yes',fn);click('no',cancel)
-}
-function chapters(){
- const back=playing?pause:shut
- popup('chapters',title('DREAM INDEX','选择梦境')+'<div id="cards">'+story.map((s,i)=>'<button id="card'+i+'"><img src="'+data['a'+i]+'" alt=""><small>'+num(i)+(solved[i]?' ✓':'')+'</small><span>'+s[0]+'</span></button>').join('')+'</div><p class="quiet">可以从任意一站开始。自动游览会关闭惊吓，依次经过全部十五个位置。</p><div class="row">'+btn('tour','自动游览五景','ghost')+btn('reset','从头开始','ghost')+'</div>',back,true)
- story.forEach((s,i)=>click('card'+i,()=>launch(i,false,false)))
- click('tour',()=>launch(0,true,false));click('reset',()=>launch(0,false,true))
-}
-function notes(){
- popup('book',title('FOUND  /  0'+count()+' OF 05','失物簿')+'<div id="notes">'+story.map((s,i)=>'<div><b>'+num(i)+'　'+s[0]+'</b>　'+(solved[i]?s[1]:got[i]?'等待认领':'未找回')+'<span>'+(solved[i]?s[7]:s[3])+'</span></div>').join('')+'</div>'+btn('return','回到梦里','primary'));click('return',shut)
+function start(resume){
+ state='play';started=true
+ Object.assign(p,resume&&saved?saved:fresh(),{flash:false,auto:false,burst:0})
+ p.found=[...p.found];chapter=site(p.s)
+ nextStep=travel=walk=jumpY=vy=vs=vx=elapsed=pace=headstart=gateDelay=0
+ previous=0;eyeHeight=floor(p.s)+1.59;near=-1;ghost.dismiss(p)
+ for(let [i,k] of world3.keeps.entries())k.f=p.found.includes(i)?1:0
+ for(let g of world3.gates){g.active=Math.hypot(g.x-p.x,g.s-p.s)<4;g.f=+g.active}
+ sound.scene(chapter,p.level);sound.quiet(false)
+ $('help').textContent=touch?'左侧摇杆移动 · 右侧滑动看向四周 · 双箭头自动走':'W A S D 移动　 鼠标转头　 Shift 跑　 E 拾取　 G 自动走　 Esc 暂停'
+ $('object').textContent='';$('warning').textContent=''
+ show('act',false);sync();capture();save()
+ tell(resume&&saved&&p.s>1?sites[chapter]:'沿着灯光走。红色的东西，都是你落下的。',4.7)
 }
 function pause(){
- if(busy||!playing)return
- let proposed=level
- popup('pause',title('INTERMISSION','梦境暂停')+'<div class="slots" style="margin-top:20px" id="pauseModes"></div><p class="quiet" id="pauseText"></p><div class="row" style="justify-content:space-between"><span>音量</span><input aria-label="音量" id="vol" type="range" min="0" max="80" value="'+(sound.on?sound.volume*100:0)+'"><span id="pct">'+(sound.on?Math.round(sound.volume*100):0)+'%</span></div><div class="row" style="margin:18px 0">'+btn('move','','pill')+btn('grain','','pill')+btn('qual','','pill')+'</div>'+btn('pick','选择梦境'+icon('right'))+btn('returnHome','返回标题'+icon('right'))+btn('play','继续探索','primary'))
- function change(i){proposed=i;slots('pauseModes','pauseText',i,change);html('play',proposed===level?'继续探索':'切换至'+levels[i])}
- change(level)
- function info(){html('move','晃动 '+(S.motion?'开':'关'));html('grain','胶片 '+(S.film?'开':'关'));html('qual',low?'省电':'高清')}
- info();click('move',()=>{S.motion=!S.motion;info()});click('grain',()=>{S.film=!S.film;info()});click('qual',()=>{low=!low;game.quality(low);info()})
- $('vol').oninput=e=>{sound.volumeTo(+e.target.value/100);html('pct',e.target.value+'%')}
- click('pick',chapters);click('returnHome',home)
- click('play',()=>proposed===level?shut():confirmStart(proposed,()=>{shut();setLevel(proposed)},pause))
+ if(state==='pause')return
+ fromTitle=state==='title';save();state='pause';release();sound.quiet(true);sync()
 }
-function setLevel(i){
- level=S.level=i;resetDanger();sceneTime=0;S.zoom=0;sound.scene(S.chapter,level);refresh()
+function resume(){
+ state=fromTitle?'title':'play'
+ if(!fromTitle){sound.quiet(false);capture()}
+ fromTitle=false;previous=0;sync()
 }
 function safe(){
- if(!playing)return
- if(mod)shut()
- if(viewing)endView()
- setLevel(0);tip('已切换到纯浏览，进度保留。')
+ p.level=0;ghost.dismiss(p);$('warning').textContent=''
+ if(state!=='title'&&!fromTitle){sound.scene(site(p.s),0);tell('纯浏览　·　可以慢慢走了')}
+ sync()
 }
-function refresh(){
- const s=line(),i=S.chapter
- html('loc',num(i)+' / 05　·　'+levels[level]+'　'+(n+1)+'/3');html('place',s[0]);show('safe',level!==0)
- $('back').disabled=n===0
- html('goal',n===0?'拖动画面环顾，点下方按钮前进':n===1?(got[i]?'找到了。再往前走，认领这段记忆。':s[3]):solved[i]?'这段记忆已收好。':got[i]?'凭记忆回答一个问题。':'还有一件失物，回头找找看。')
- let text=s[n+8]
- if(n===1&&!got[i])text='寻找失物'
- if(n===2&&!solved[i])text=got[i]?'认领记忆':level===0?'跳过这一站':'回去寻找'
- html('next',text+icon('right'))
- html('hint',level===0&&n===1&&!got[i]?'跳过':'提示')
- if(n===1&&!got[i]&&level===0)html('next','提示位置'+icon('view'))
- show('tagmark',false);mark=false
+function lamp(){p.flash=!p.flash;sound.play('click',.29,p.flash?1.1:.84);sync()}
+function jump(){if(jumpY<.0001&&vy===0&&!crouch){vy=4.54;sound.play('coat',.17,1.11)}}
+function collect(){
+ if(near<0||p.found.includes(near))return
+ p.found.push(near)
+ if(near===1)sound.play('tick',.3,.7,0,.12)
+ if(near===2)sound.play('coat',.39,.4,.38,.25)
+ if(near===3)sound.play('bell',.25,.8,-.27,.35)
+ if(near===4)sound.play('lark',.13,.9,.1,.43)
+ tell(items[near][4],4.3)
+ sound.play('chime',.45,.78+near*.074);sound.play('page',.24,.82,0,.13)
+ near=-1;save();sync()
 }
-function resetDanger(){
- attackTime=threat=tick=warning=armed=0;S.progress=S.panic=S.attack=S.light=0;method='';show('danger',false);sound.duck(1)
+function follow(){
+ p.auto=!p.auto;lookTimer=0;autoLost=0;alternate=[];reroute=0
+ tell(p.auto?'沿灯光自动走　·　手动移动即可接管':'已停下',2.45);sync()
 }
-function launch(i,tour=false,reset=false,resume=false){
- if(busy)return
- const lev=tour?0:playing?level:pending
- sound.init()
- confirmStart(lev,async()=>{
-  shut()
-  if(!game){
-   try{game=createScene($('world'))}catch(e){console.error(e);popup('error',title('WebGL 2','暂时无法打开全景')+'<p>请使用开启硬件加速的新版 Chrome、Edge 或 Safari，或直接查看工程中的画册。</p>');return}
+function turn(dx,dy){
+ let k=(touch?2.65/Math.min(690,Math.max(380,innerHeight)):.00245)*sensitivity
+ p.yaw-=dx*k;p.pitch=clamp(p.pitch-dy*k,-1.385,1.39)
+ lookTimer=2.65
+}
+function touches(e){
+ let a=$('stick').getBoundingClientRect(),dx=e.clientX-a.left-a.width/2,dy=e.clientY-a.top-a.height/2
+ const rad=a.width*.355,m=Math.max(rad,Math.hypot(dx,dy)),x=dx/m,y=dy/m
+ joy=[x,-y];$('nub').style.transform='translate('+x*rad+'px,'+y*rad+'px)'
+}
+function down(e){
+ if(state!=='play'||e.target.closest('button'))return
+ if(touch&&finger===null&&(e.target.closest('#stick')||e.clientX<innerWidth*.4&&e.clientY>innerHeight*.45)){
+  finger=e.pointerId;touches(e)
+ }else if(!drag){
+  if(!touch){if(locked){if(e.button===0)collect();return}capture()}
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0}
+ }
+ try{e.target.setPointerCapture(e.pointerId)}catch{}
+}
+function up(e){
+ if(e.pointerId===finger){finger=null;joy=[0,0];$('nub').style.transform=''}
+ if(e.pointerId===drag?.id){if(drag.travel<8&&e.type!=='pointercancel')collect();drag=null}
+}
+function input(){
+ document.body.classList.toggle('touch',touch);show('pad',touch)
+ $('controls').textContent=touch?'左手推摇杆，推到底奔跑。右手滑动转头，轻点拾取。双箭头自动走，右下角可跳跃或开手电。横屏视野更宽。':'WASD 移动，鼠标或方向键转头。Shift 跑，空格跳，C 蹲，E 或左键拾取，F 手电。G 自动走，H 隐藏界面，Q 退回纯浏览，Esc 暂停。鼠标未锁定时可以拖动。'
+ $('begin').onclick=()=>start(true);$('new').onclick=()=>start(false)
+ $('next').onclick=$('levelName').onclick=()=>{p.level=(p.level+1)%5;sync()}
+ $('prev').onclick=()=>{p.level=(p.level+4)%5;sync()}
+ $('config').onclick=$('pause').onclick=pause;$('resume').onclick=resume;$('home').onclick=title
+ $('safe').onclick=$('easy').onclick=safe
+ $('screen').onclick=()=>{try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())?.catch(()=>{})}catch{}}
+ show('screen',!!document.documentElement.requestFullscreen)
+ $('sway').onclick=()=>{sway=!sway;sync()}
+ $('quality').onclick=()=>{setting=(setting+1)%3;quality=[1,.62,1.2][setting];r.resize(quality);sync()}
+ $('volume').oninput=e=>sound.volumeTo(+e.target.value*.01)
+ $('sensitivity').oninput=e=>sensitivity=+e.target.value*.01
+ $('act').onclick=collect;$('torch').onclick=lamp;$('jump').onclick=jump;$('follow').onclick=follow
+ window.addEventListener('pointerdown',down)
+ window.addEventListener('pointermove',e=>{
+  if(state!=='play'||locked)return
+  if(e.pointerId===finger)touches(e)
+  if(e.pointerId===drag?.id){
+   let dx=e.clientX-drag.x,dy=e.clientY-drag.y
+   drag.travel+=Math.hypot(dx,dy);turn(dx,dy);drag.x=e.clientX;drag.y=e.clientY
   }
-  const last=read()
-  if(reset){got=[];solved=[];wins=caught=0;seen.clear()}
-  else if(!playing&&last){got=last.got;solved=last.solved}
-  if(resume&&last&&last.solved.some(Boolean)&&last.solved.filter(Boolean).length<5)i=last.chapter
-  else resume=false
-  if(resume&&!last)resume=false
-
-  auto=viewing=tour;playing=true;level=S.level=lev
-  show('home',false);show('cover',false);show('hud',!tour);show('photoexit',tour);html('photoexit','结束游览')
-  await enter(i,resume?last.node:0,true)
- },shut)
+ })
+ window.addEventListener('mousemove',e=>{if(locked&&state==='play')turn(e.movementX,e.movementY)})
+ document.addEventListener('pointerlockchange',()=>{
+  const had=locked;locked=document.pointerLockElement===canvas
+  if(locked)drag=null
+  if(had&&!locked&&state==='play')pause()
+ })
+ for(let name of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(name,up)
+ window.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return
+  let k=e.code
+  if(k==='Escape'){if(!e.repeat){if(state==='pause')resume();else if(state==='play')pause()}return}
+  if(state!=='play')return
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault()
+  keys.add(k)
+  if(!e.repeat)({KeyQ:safe,KeyG:follow,KeyE:collect,KeyF:lamp,Space:jump,KeyH:()=>$('hud').classList.toggle('hide'),KeyP:pause})[k]?.()
+ })
+ window.addEventListener('keyup',e=>keys.delete(e.code))
+ window.addEventListener('blur',()=>{if(state==='play')pause()})
+ window.addEventListener('pagehide',save)
+ window.addEventListener('resize',()=>r.resize(quality))
+ window.addEventListener('contextmenu',e=>e.preventDefault())
 }
-async function enter(i,k,first=false){
- if(busy)return
- busy=true;drag=null;keys={};aim=null;mark=false;tip('');resetDanger();show('tagmark',false)
- const change=i!==S.chapter||first
- if(!first){
-  if(change)sound.play('door',.42,.8)
-  else sound.step()
-  await animate(.45,t=>{S.fade=t*t;S.zoom=t*10})
- }
- S.fade=1;S.zoom=0
- if(first)show('wait')
- const waiting=setTimeout(()=>show('wait'),550)
- try{
-  await game.load('p'+i+k)
- }catch(e){
-  busy=false;home();tip('场景加载失败。请检查网络，或在系统浏览器打开。',6000);return
- }finally{clearTimeout(waiting)}
- if(!data.p00.startsWith('data:')&&!(i===4&&k===2)){
-  const id=k===2?'p'+(i+1)+'0':'p'+i+(k+1)
-  const nextImage=new Image()
-  nextImage.fetchPriority='low'
-  nextImage.src=data[id]
- }
- S.chapter=i;n=k;S.position=positions[i][k];sceneTime=0;tourTime=0
- S.yaw=k===2?[.04,-.12,-.03,.18,-.09][i]:0;S.pitch=i===4?.125:.015
- if(change)sound.scene(i,level)
- if(!auto)save()
- refresh();show('wait',false)
- if(!first&&change)sound.play('latch',.23,.8)
- await animate(.46,t=>{S.fade=1-t;S.zoom=(1-t)*4})
- S.fade=0;S.zoom=0;busy=false
- if(k===2&&level>=3&&!solved[i]&&!seen.has(i+'e')&&!auto){
-  seen.add(i+'e');startDanger('chase')
- }
-}
-function animate(seconds,fn){
- return new Promise(ok=>{const a=performance.now();function run(now){let t=clamp((now-a)/1000/seconds,0,1);fn(t);if(t===1)ok();else requestAnimationFrame(run)}requestAnimationFrame(run)})
-}
-function locate(){
- const v=line()[2].map((x,i)=>x-positions[S.chapter][n][i])
- return [Math.atan2(v[0],v[1]),Math.atan2(v[2],Math.hypot(v[0],v[1]))]
-}
-function aimAt(y,p,showMark=false){
- aim={a:S.yaw,b:S.pitch,y:wrap(y-S.yaw),p:p-S.pitch,t:0,showMark}
-}
-function hint(){
- if(!free())return
- if(n===0){aimAt(0,.01);tip('先往前走一段，再找'+line()[1]+'。')}
- else if(n===1&&!got[S.chapter]){
-  aimAt(...locate(),true);tip('点一下白圈内的'+line()[1]+'。',3000)
- }else if(n===2&&got[S.chapter]&&!solved[S.chapter]){
-  tip('回忆里是「'+line()[5][line()[6]]+'」。',3400)
- }else{aimAt(0,.02);tip(n===2&&!got[S.chapter]?'点左箭头回去，或继续看风景。':'继续前进吧。')}
-}
-function getItem(){
- if(!free()||n!==1||got[S.chapter])return
- got[S.chapter]=true;aim=null;sound.play(['chime','bell','page','latch','page'][S.chapter],.46,1);save();refresh();tip('拾到 · '+line()[1],2000)
- if(level>=3&&((level===3&&[1,3].includes(S.chapter))||level===4)&&!seen.has(S.chapter+'m')){
-  seen.add(S.chapter+'m');armed=level===4?.56:1.12
- }
-}
-function quiz(){
- const i=S.chapter,s=line()
- popup('quiz',title('MEMORY   /   '+num(i),s[1])+'<p>'+s[4]+'</p>'+s[5].map((x,j)=>btn('a'+j,x+icon('right'))).join('')+'<p id="answer" class="quiet">答错也可以再试。关掉这里，随时回去查看。</p>')
- s[5].forEach((x,j)=>click('a'+j,()=>{
-  if(j!==s[6]){sound.play('tick',.35);$('a'+j).disabled=true;html('answer','这段记忆对不上。再想想，或者回去看看。');return}
-  solved[i]=true;save();sound.play('chime',.55,.73);sound.play('page',.48,1,0,.28);refresh()
-  popup('memory',title('RETURNED   /   0'+count(),s[1])+'<p>'+s[7]+'</p>'+btn('leave',s[10]+icon('right'),'primary'))
-  click('leave',()=>{shut();onward()})
- }))
-}
-function onward(){
- if(count()===5){finish();return}
- if(S.chapter===4){finish();return}
- enter(S.chapter+1,0)
-}
-function finish(){
- const done=count()===5
- popup('finish',title('END   /   '+(done?'02':'01'),done?'八月一日':'海风还在吹')+'<p>'+(done?'我在灯塔门口接到了自己。小小的我握着那张车票，说，原来长大以后，你真的会回来。<br><br>第二天，七月终于结束了。':'灯塔替你保管着没有带走的夏天。等你想起那些遗落的东西，随时都能回来。')+'</p><p class="quiet">认领 '+count()+' / 5　 驱散 '+wins+' 次　 遇袭 '+caught+' 次</p><div class="row">'+btn('again',done?'重看梦境':'找回剩下的记忆','primary')+btn('endHome','回到标题','ghost')+'</div>')
- click('again',()=>{if(done)chapters();else{shut();enter(story.findIndex((s,i)=>!solved[i]),0)}})
- click('endHome',home)
-}
-function free(){return playing&&!mod&&!busy&&!viewing&&!threat&&!attackTime&&!armed}
-function next(){
- if(!free())return
- const i=S.chapter
- if(n===0){enter(i,1);return}
- if(n===1){if(!got[i])hint();else enter(i,2);return}
- if(solved[i])onward()
- else if(got[i])quiz()
- else if(level===0)onward()
- else enter(i,1)
-}
-function back(){if(free()&&n>0)enter(S.chapter,n-1)}
-function endView(){
- if(!viewing)return
- S.zoom=0;viewing=auto=false;show('photoexit',false);show('hud');refresh()
-}
-
-function startDanger(mode){
- if(level<2||busy||viewing||mod||threat||attackTime)return
- method=mode;threat=.001;tick=0;tip('');mark=false;show('tagmark',false)
- S.kind=(S.chapter+caught+wins+(mode==='jump'?1:0))%3
- sound.duck(.21);sound.play('creak',.38,.68,S.kind===1?-.6:.55)
- if(mode==='chase'){show('danger');html('warn','它在靠近　立即用光驱散');$('fill').style.width='100%'}
-}
-function guard(){
- if(!playing||mod||busy||viewing||attackTime||method!=='chase'||!threat)return
- resetDanger();wins++;sound.play('chime',.53,.66);sound.play('coat',.37);S.light=.53;tip('它退回了暗处。',1550);sceneTime=-4
-}
-function jump(){
- attackTime=.001;threat=0;S.progress=0;show('danger',false);caught++;sound.shock(S.kind);tip('')
-}
-function danger(dt){
- if(level===0)return
- const i=S.chapter
- if(armed>0){armed-=dt;if(armed<=0){armed=0;startDanger('jump')}}
- if(attackTime>0){
-  attackTime+=dt;S.attack=Math.min(1,attackTime/(level===4?.135:.2),Math.max(0,(.85-attackTime)/.22));S.panic=.92
-  if(attackTime>.86){
-   const missed=method==='chase';resetDanger();sceneTime=-3
-   if(missed){
-    popup('caught',title('BREATHE','在门前醒来')+'<p>失物还在你手里。下次看到倒计时，点「照亮它」或按空格，就能阻止它靠近。</p><div class="row">'+btn('stay','继续','primary')+btn('less','切回纯浏览','ghost')+'</div>')
-    click('stay',shut);click('less',safe)
-   }
+const held=k=>keys.has(k)?1:0
+function move(dt){
+ let x=held('KeyD')-held('KeyA')+joy[0],f=held('KeyW')-held('KeyS')+joy[1]
+ let mag=Math.hypot(x,f),y=held('ArrowLeft')-held('ArrowRight'),z=held('ArrowUp')-held('ArrowDown')
+ if(mag>.14&&p.auto){p.auto=false;sync()}
+ if(y||z){turn(-y*dt*714,-z*dt*539)}
+ crouch=keys.has('KeyC')
+ let run=held('ShiftLeft')||held('ShiftRight')||Math.hypot(...joy)>.868
+ let speed=(crouch?1.36:run?5.48:2.98)*(p.s<22?.754:1)
+ let dx=(x*cos(p.yaw)-f*sin(p.yaw))/Math.max(1,mag),dz=(f*cos(p.yaw)+x*sin(p.yaw))/Math.max(1,mag)
+ if(p.auto){
+  let offset=pathX(p.s+1.27)-p.x
+  let aim=-Math.atan2(offset,1.27)
+  while(alternate.length&&Math.hypot(alternate[0][0]-p.x,alternate[0][1]-p.s)<.29)alternate.shift()
+  if(alternate.length){
+   let [X,S]=alternate[Math.min(1,alternate.length-1)]
+   aim=-Math.atan2(X-p.x,S-p.s)
   }
-  return
- }
- if(threat>0){
-  threat+=dt
-  let span=method==='shade'?3.45:method==='jump'?.31:level===4?2.35:4.9
-  let f=clamp(threat/span,0,1)
-  S.progress=method==='shade'?.49*Math.sin(f*Math.PI):method==='jump'?f*.63:f
-  S.panic=.25+S.progress*.62
-  if(method==='chase'){
-   $('fill').style.width=(100-100*f)+'%';tick-=dt
-   if(tick<=0){
-    sound.play('thud',.62+f*.15,.55+f*.22);sound.play('thud',.38,.56,.1,.135)
-    sound.play('step',.28+.36*f,.65,f>.5?.36:-.32)
-    tick=.92-.52*f
-   }
+  dx=-sin(aim);dz=cos(aim);speed=p.s<22?2.11:2.58
+  if(lookTimer<0){
+   p.yaw+=Math.atan2(sin(aim-p.yaw),cos(aim-p.yaw))*(1-Math.exp(-dt*3.2))
+   p.pitch=damp(p.pitch,p.s>20&&p.s<26?.155:-.055,2.4,dt)
   }
-  if(f>=1){
-   if(method==='shade'){resetDanger();sceneTime=-3}
-   else jump()
-  }
-  return
+  if(p.s>=137.65){p.auto=false;sync()}
  }
- warning-=dt
- if(warning<0){
-  warning=7+Math.random()*7
-  if(sceneTime>1.8)sound.play(Math.random()<.4?'door':'creak',.19+.043*level,.59+Math.random()*.38,Math.random()<.5?-.78:.78)
-  else warning=4
+ let X=p.x,S=p.s
+ vx=damp(vx,dx*speed,mag||p.auto?13:18,dt);vs=damp(vs,dz*speed,mag||p.auto?13:18,dt)
+ p.x+=vx*dt;p.s+=vs*dt
+ slide(p,world3.solids)
+ let delta=Math.hypot(p.s-S,p.x-X)
+ if(p.auto)autoLost=delta<dt*.14?autoLost+dt:0
+ if(p.auto&&autoLost>.12&&reroute<2){
+  const goal=Math.min(137.7,p.s+5)
+  alternate=detour(p,world3.solids,pathX(goal),goal)
+  reroute++;autoLost=0
+ }else if(delta>.01)reroute=0
+ if(p.auto&&autoLost>1.05){p.auto=false;tell('前面有障碍，绕开后再自动走');sync()}
+ pace=damp(pace,delta/dt,9,dt)
+ if(vy||jumpY>0){
+  vy-=12.2*dt;jumpY+=vy*dt
+  if(jumpY<=0){jumpY=vy=0;sound.step(1,1.16)}
  }
- if(!armed){
-  if(level===2&&sceneTime>(n===1?3.7:9))startDanger('shade')
-  if(level>=3&&sceneTime>(level===4?(n===1?4.6:7.5):16))startDanger(level===4&&Math.random()<.26?'jump':'chase')
- }
-}
-function tap(x,y){
- if(!free()||got[S.chapter]||n!==1)return
- const [u,v,front]=game.project(...locate())
- if(front&&Math.hypot(x-u,y-v)<Math.max(38,innerHeight*[.072,.07,.084,.109,.12][S.chapter]))getItem()
- else tip('找找'+line()[1]+'。需要帮忙时，点下方提示。',1800)
-}
-const stage=$('stage')
-stage.onpointerdown=e=>{
- if(!playing||busy||mod||auto)return
- drag=[e.clientX,e.clientY,S.yaw,S.pitch,e.pointerId];aim=null;stage.setPointerCapture(e.pointerId)
-}
-stage.onpointermove=e=>{
- if(!drag||drag[4]!==e.pointerId||mod)return
- const scale=1.51/Math.max(innerHeight,420)
- S.yaw=drag[2]-(e.clientX-drag[0])*scale;S.pitch=clamp(drag[3]+(e.clientY-drag[1])*scale,-1.42,1.42)
-}
-stage.onpointerup=e=>{
- if(drag&&drag[4]===e.pointerId&&Math.hypot(drag[0]-e.clientX,drag[1]-e.clientY)<8)tap(e.clientX,e.clientY)
- drag=null
-}
-stage.onpointercancel=()=>drag=null
-window.addEventListener('keydown',e=>{
- const k=e.key.toLowerCase()
- if(!playing){if(k==='escape'&&mod)mod.close();return}
- if(k==='q'&&level>0){safe();return}
- if(mod){if(k==='escape')mod.close();return}
- if(k==='escape'){viewing?endView():pause();return}
- if(k===' '){e.preventDefault();if(!e.repeat)guard();return}
- if(k.startsWith('arrow'))e.preventDefault()
- keys[k]=true
- if(e.repeat)return
- if(k==='w')next()
- if(k==='s')back()
- if(k==='h')hint()
- if(k==='e'){if(n===1&&!got[S.chapter])tap(innerWidth*.5,innerHeight*.5);else next()}
-})
-window.onkeyup=e=>delete keys[e.key.toLowerCase()]
-window.onblur=()=>{keys={};drag=null}
-document.addEventListener('visibilitychange',()=>{
- sound.quiet(document.hidden)
- if(document.hidden&&playing&&!mod&&!viewing&&!busy)pause()
-})
-let then=0
-function frame(now){
- requestAnimationFrame(frame)
- let dt=Math.min(.065,(now-then)/1000);then=now
- if(!playing||!game||document.hidden)return
- if(mod&&!busy)return
- S.time+=dt;S.light=Math.max(0,S.light-dt*1.5)
- if(!busy){
-  if(auto){
-   tourTime+=dt;const a=tourTime/6.3
-   S.yaw=(a-.5)*(n===2?.79:.56)+[0,-.02,-.07,.13,-.11][S.chapter];S.pitch=(S.chapter===4?.16:.035)+Math.sin(a*Math.PI)*.075;S.zoom=a*4.5
-   if(a>=1){
-    if(n===2&&S.chapter===4){endView();home();return}
-    enter(S.chapter+(n===2?1:0),(n+1)%3)
-   }
-  }else{
-   S.yaw+=((keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0))*dt*1.42
-   S.pitch=clamp(S.pitch+((keys.arrowup?1:0)-(keys.arrowdown?1:0))*dt,-1.42,1.42)
-   if(aim){
-    aim.t=Math.min(1,aim.t+dt*1.5)
-    let f=.5-.5*Math.cos(aim.t*Math.PI)
-    S.yaw=aim.a+aim.y*f;S.pitch=aim.b+aim.p*f
-    if(aim.t===1){mark=aim.showMark;aim=null}
-   }
-   if(!viewing){sceneTime+=dt;danger(dt)}
+ eyeHeight=damp(eyeHeight,floor(p.s)+(crouch?1.02:1.59),13,dt)
+ travel+=delta
+ if(jumpY===0){
+  walk+=delta*(run?2.91:3.97);nextStep-=delta
+  if(nextStep<=0&&delta>.004){
+   side*=-1;nextStep=run?1.06:.77
+   sound.step(side,crouch?.46:run?1:.82)
+   r.unis.lastRing.value.copy(r.unis.stepRing.value)
+   r.unis.stepRing.value.set(p.x+.13*side,-p.s,time)
   }
  }
- game.frame(S)
- if(mark&&!busy&&!viewing&&n===1&&!got[S.chapter]){
-  let [x,y,front]=game.project(...locate())
-  show('tagmark',front&&x>10&&x<innerWidth-10&&y>15&&y<innerHeight-15)
-  if(Math.abs(x-innerWidth*.5)<5&&Math.abs(y-innerHeight*.5)<5){x=innerWidth*.5;y=innerHeight*.5}
-  $('tagmark').style.left=x+'px';$('tagmark').style.top=y+'px'
- }else show('tagmark',false)
 }
-click('start',()=>launch(0,false,read()?.solved?.filter(Boolean).length===5,true));click('select',chapters);click('credits',credits);click('how',help)
-click('music',()=>{sound.toggle();soundButton();if(sound.on)sound.play('chime',.33,.95)})
-click('safe',safe);click('view',()=>{
- if(!free())return
- viewing=true;show('hud',false);show('photoexit');html('photoexit','返回探索');tip('')
-})
-click('photoexit',endView);click('book',()=>{if(!busy)notes()});click('pause',pause);click('tagmark',getItem)
-click('guard',guard);click('next',next);click('back',back)
-click('hint',()=>{if(!free())return;if(level===0&&n===1&&!got[S.chapter])enter(S.chapter,2);else hint()})
-$('cover').style.backgroundImage='url('+data.a0+')'
-home();requestAnimationFrame(frame)
+function play(dt){
+ elapsed+=dt;lookTimer-=dt;gateDelay-=dt;storeTime-=dt
+ for(let k=Math.ceil(dt*96);k>0;k--)move(dt/Math.ceil(dt*96))
+ if(storeTime<=0){save();storeTime=1.5}
+ let next=site(p.s)
+ p.burst=Math.max(0,p.burst-dt*.98)
+ if(next!==chapter){
+  let dir=Math.sign(next-chapter)
+  chapter=next;sound.scene(chapter,p.level)
+  if(gateDelay<0){sound.cross(next,dir);p.burst=1;tell(sites[next],2.38);gateDelay=1.5}
+ }
+ if(p.s>=136.1&&(!p.ended||p.ended===1&&p.found.length===5)){
+  p.ended=p.found.length===5?2:1
+  tell(p.ended===2?'八月一日　·　夏天终于又往前走了一天。':'潮水退了。你还可以回头，找齐五件失物。',9)
+  sound.play('bell',.33,.88);sound.play('chime',.34,1.06,.13,.76);save()
+ }
+ let [x,h,s,name]=items[next],d=Math.hypot(x-p.x,s-p.s)
+ near=!p.found.includes(next)&&d<2.34&&(d<1.41||((s-p.s)*cos(p.yaw)-(x-p.x)*sin(p.yaw))>.38*d)?next:-1
+ $('object').textContent=near<0?'':(touch?'':'E　')+'拾取'+name
+ show('act',near>=0);$('dot').classList.toggle('ready',near>=0)
+ if(elapsed>captionTime)$('caption').style.opacity='0'
+ show('help',elapsed<9&&travel<4&&near<0)
+ ghost.update(time,p,dt)
+ $('warning').textContent=p.panic>.25?(touch?'手电照住它，或跑开':'按 F 用手电照住它，或按住 Shift 跑开'):''
+ let intensity=sway?Math.min(1,pace/3)*.029:0
+ let swayX=sin(walk)*intensity,tilt=intensity*.28*cos(walk)
+ r.cam.position.set(p.x+cos(p.yaw)*swayX,eyeHeight+jumpY+intensity*.83*sin(walk*2)+.002*cos(time*1.7),-p.s-sin(p.yaw)*swayX)
+ r.cam.rotation.set(p.pitch+tilt*.3,p.yaw,-tilt,'YXZ')
+}
+function tick(now){
+ requestAnimationFrame(tick)
+ let raw=(now-previous)*.001,dt=clamp(raw,.001,.085)
+ previous=now
+ if(state==='pause'||document.hidden)return
+ time+=dt
+ if(state==='play')play(dt)
+ else{
+  r.cam.position.set(-1.36+sin(time*.144)*.18,1.43+.039*sin(time*.64),-3.45)
+  r.cam.rotation.set(.068,-.256+.068*sin(time*.135),0,'YXZ')
+ }
+ world3.update(time,p,dt,g=>{
+  if(state==='play')sound.play(g.sliding?'latch':'door',.39,g.sliding?.77:.82)
+ })
+ let u=r.unis
+ u.flash.value=flashPower=damp(flashPower,+p.flash,18,dt)
+ u.dread.value=state==='play'?Math.min(1,p.level*.239+p.panic*.21):0
+ u.burst.value=p.burst;u.panic.value=p.panic;u.clock.value=time
+ let fov=(innerWidth/innerHeight<1?82:state==='title'?63:70)+(sway?pace*1.07+p.burst*4:0)
+ r.cam.fov=damp(r.cam.fov,fov,6,dt);r.cam.updateProjectionMatrix()
+ body(p,walk,pace,jumpY,flashPower,sway?sin(walk)*.03:0,time)
+ r.render()
+ if(!setting&&raw<.23){
+  frameTime+=raw;frameCount++
+  if(frameCount>55){
+   let fps=frameCount/frameTime
+   if(fps<34&&quality>.58){quality=Math.max(.56,quality-.14);r.resize(quality)}
+   if(fps>56&&quality<.95){quality=Math.min(1,quality+.07);r.resize(quality)}
+   frameTime=frameCount=0
+  }
+ }
+}
+try{
+ r=createRenderer(canvas,touch);world3=world(r,touch);ghost=visitor(r.scene,world3,sound);body=playerBody(r,world3.make)
+ input();sync();show('loading',false);tick(performance.now())
+ if(location.hostname==='127.0.0.1'&&new URLSearchParams(location.search).has('check'))window.tide={p,r,world3,ghost,play,move,start,collect,sound,get state(){return state},get joy(){return joy},get t(){return elapsed},get near(){return near},get quality(){return quality}}
+ window.threeLicense=data.license
+}catch(err){
+ show('loading',true);$('loading').textContent='无法启动 3D。请用开启硬件加速的 Edge、Chrome 或 Safari 打开。'
+ console.error(err)
+}

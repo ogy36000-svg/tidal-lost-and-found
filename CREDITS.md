@@ -4,7 +4,7 @@
 
 “Evening Fall (Piano)” by Kevin MacLeod ([incompetech.com](https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100235)), licensed under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
 
-游戏和短片使用节选，做了转码、音量调整、淡入淡出和混音。转发时请保留曲名、作者、来源、许可及修改说明。
+游戏及早期预告使用节选，做了转码、音量调整、淡入淡出和混音。转发时请保留曲名、作者、来源、许可及修改说明。
 
 ## 环境实录
 
@@ -24,4 +24,4 @@ Kenney 的 [Impact Sounds](https://kenney.nl/assets/impact-sounds)、[RPG Audio]
 
 ## 制作
 
-游戏与场景为《潮汐失物处》原创。环境使用 Blender 建模和渲染，实时部分使用 [Three.js](https://threejs.org/)（[MIT 许可](THREE-LICENSE.txt)）。第三方素材的授权分别适用于对应素材。
+游戏与场景为《潮汐失物处》原创。2.0 版用程序生成连续地图、角色和动画，可将地图导入 Blender 4.2。实时渲染使用 [Three.js](https://threejs.org/)（[MIT 许可](THREE-LICENSE.txt)）。第三方素材的授权分别适用于对应素材。
