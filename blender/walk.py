@@ -5,7 +5,7 @@ from pathlib import Path
 from mathutils import Vector
 from math import radians
 src=Path(sys.argv[sys.argv.index('--')+1]).resolve()
-dst=src.parent/'潮汐失物处_连续五境.blend'
+dst=src.parent/'潮汐失物处_暗潮六境.blend'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
 scene.render.engine='CYCLES'
@@ -21,13 +21,17 @@ bg=scene.world.node_tree.nodes.get('Background')
 bg.inputs[0].default_value=(.39,.43,.55,1)
 bg.inputs[1].default_value=.32
 groups=[]
-for name in ['01 退潮游泳馆','02 昨天旅社','03 暑假延长','04 海底末班车','05 归航灯塔','06 夜花 · 单独启用','07 摄影机与灯光']:
+for name in ['01 退潮游泳馆','02 昨天旅社','03 暑假延长','04 海底末班车','05 归航灯塔','06 无底河','07 夜花 · 单独启用','08 摄影机与灯光']:
     g=bpy.data.collections.new(name);scene.collection.children.link(g);groups.append(g)
-atlas=bpy.data.images.load(str(src/'letters.png'));atlas.pack()
+atlas=bpy.data.images.load(str(src/'letters.png'))
+atlas.filepath_raw='//letters.png'
+atlas_data=(src/'letters.png').read_bytes()
+atlas.pack(data=atlas_data,data_len=len(atlas_data))
+assert all(f.filepath=='//letters.png' for f in atlas.packed_files)
 mats={}
 def material(i):
     if i in mats:return mats[i]
-    name=['哑光','方砖','墙纸','木材','编织','金属','标牌','旧漆','灯芯','灯箱','草甸','地砖','水母','荧幕','气球','褶衣'][i]
+    name=['哑光','方砖','墙纸','木材','编织','金属','标牌','旧漆','灯芯','灯箱','草甸','地砖','水母','荧幕','气球','褶衣','花萼','釉牙','口腔'][i]
     mat=bpy.data.materials.new(name);mat.use_nodes=True
     nodes=mat.node_tree.nodes;link=mat.node_tree.links.new
     bs=nodes.get('Principled BSDF')
@@ -95,7 +99,7 @@ for i,obj in enumerate(json.loads((src/'map.json').read_text(encoding='utf8'))):
     for m in unique:mesh.materials.append(material(int(m)))
     mesh.polygons.foreach_set('material_index',np.searchsorted(unique,kind).astype(np.int32))
     o=bpy.data.objects.new(g.name[3:]+' · %03d'%i,mesh);o.location=center;g.objects.link(o)
-groups[5].hide_render=True;groups[5].hide_viewport=True
+groups[6].hide_render=True;groups[6].hide_viewport=True
 for idx,y,z,w,d in [(0,8.5,-.004,24.2,27),(4,214,-.58,330,220)]:
     bpy.ops.mesh.primitive_plane_add(size=1,location=(0,y,z))
     plane=bpy.context.object;plane.name='水面'
@@ -107,27 +111,57 @@ for idx,y,z,w,d in [(0,8.5,-.004,24.2,27),(4,214,-.58,330,220)]:
     n=nodes.new('ShaderNodeTexNoise');n.inputs['Scale'].default_value=77;n.location=(-600,30)
     bump=nodes.new('ShaderNodeBump');bump.inputs['Distance'].default_value=.069;bump.inputs['Strength'].default_value=.23;bump.location=(-270,50)
     link(n.outputs['Fac'],bump.inputs['Height']);link(bump.outputs[0],b.inputs['Normal']);plane.data.materials.append(m)
+# Carry the shader's rotating current into the still project as a curved surface.
+from math import sin,cos,tau,exp
+verts=[];faces=[]
+for i in range(84):
+    radius=.27+i*.138
+    for j in range(144):
+        a=j*tau/144
+        z=-.58-2.65*exp(-radius*.89)+.096*sin(9*a+radius*3.72)*exp(-radius*.115)
+        verts.append((-10.5+radius*cos(a),174+radius*sin(a),z))
+        if i>0:
+            k=i*144+j;h=i*144+(j+1)%144
+            faces.append((k-144,k,h,h-144))
+mesh=bpy.data.meshes.new('引水口')
+mesh.from_pydata(verts,[],faces);mesh.update()
+for face in mesh.polygons:face.use_smooth=True
+whirl=bpy.data.objects.new('逆流',mesh);groups[5].objects.link(whirl);mesh.materials.append(m)
+# Match the outer vertices exactly, leaving a real opening over the throat.
+rim=verts[-144:]
+edge=[]
+for x,y,z in rim:
+    dx=x+10.5;dy=y-174
+    scale=min((165+10.5 if dx>0 else 165-10.5)/max(abs(dx),1e-6),
+              (324-174 if dy>0 else 174-104)/max(abs(dy),1e-6))
+    edge.append((-10.5+dx*scale,174+dy*scale,-.58))
+sea=bpy.data.meshes.new('远海')
+sea.from_pydata(rim+edge,[],[(j,j+144,(j+1)%144+144,(j+1)%144) for j in range(144)])
+sea.update();sea.materials.append(m)
+plane.data=sea;plane.location=(0,0,0);plane.scale=(1,1,1)
 def aim(o,target):
     o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler()
 def area(x,y,z,power,color,r=4,target=None):
     l=bpy.data.lights.new('区域光','AREA');l.energy=power;l.color=color;l.shape='DISK';l.size=r
-    o=bpy.data.objects.new(l.name,l);groups[6].objects.link(o);o.location=(x,y,z)
+    o=bpy.data.objects.new(l.name,l);groups[7].objects.link(o);o.location=(x,y,z)
     if target:aim(o,target)
 for s in (6.5,17):area(0,s,7.86,670,(.67,.97,1),5)
 for s in (27,31.8,36.6,41.4,46.2):area(0,s,4.42,165,(1,.58,.285),2.5)
 for s in (52,59,66):area(-8.43,s,5.5,800,(1,.85,.55),4,(1,s+3,1.2))
 for s in (81,88,95,102,108):area(0,s,4.63,240,(.34,.73,1),3)
 area(-6,125,17,5500,(1,.49,.28),16,(1,140,5))
-for j,(x,y,z,a,b,h) in enumerate([(.45,2.45,1.55,0,15,2.1),(-.2,25,2.9,-1,34,2.84),(2,50,2.75,-1,62,2.86),(1.2,81,1.61,-1,94,1.93),(0,111,1.63,0,148,5.45)]):
+for s in range(147,220,15):area(0,s,9.8,880,(.47,.87,.97),4)
+area(-10.5,174,15,2100,(.35,.83,1.),9)
+for j,(x,y,z,a,b,h) in enumerate([(.45,2.45,1.55,0,15,2.1),(-.2,25,2.9,-1,34,2.84),(2,50,2.75,-1,62,2.86),(1.2,81,1.61,-1,94,1.93),(0,111,1.63,0,148,5.45),(0,145,1.54,-1,163,4.3)]):
     camera=bpy.data.cameras.new(groups[j].name);camera.lens=17
-    o=bpy.data.objects.new(camera.name,camera);groups[6].objects.link(o);o.location=(x,y,z);aim(o,(a,b,h))
+    o=bpy.data.objects.new(camera.name,camera);groups[7].objects.link(o);o.location=(x,y,z);aim(o,(a,b,h))
     if j==0:scene.camera=o
 for screen in bpy.data.screens:
     for a in screen.areas:
         if a.type=='VIEW_3D':
             a.spaces.active.region_3d.view_perspective='CAMERA'
             a.spaces.active.shading.color_type='VERTEX'
-scene['使用说明']='五个梦境沿 Y 轴连续排列。第六组为夜花，默认关闭。摄影机见第七组。实时光照、程序动作和交互请在游戏运行。'
+scene['使用说明']='六个梦境沿 Y 轴连续排列。第七组为夜花，默认关闭。摄影机见第八组。实时光照、程序动作和交互请在游戏运行。'
 bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(dst),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(dst),compress=True,relative_remap=False)
 print('SAVED',dst,len(bpy.data.objects))

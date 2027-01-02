@@ -2,7 +2,7 @@ import * as T from 'three'
 import {clamp,cos,sin,PI} from './geometry.js'
 import {floor} from './map.js'
 // Local player model. The independent viewmodel pass keeps the lamp out of the wall.
-export function playerBody(render,{batch}){
+export function playerBody(render,{batch,glow}){
  const {cam,scene,arms}=render
  let group=new T.Group();scene.add(group)
  const legs=[],indigo=0x243345,black=0x12181c,steel=0x63747b
@@ -25,6 +25,10 @@ export function playerBody(render,{batch}){
  for(let s of [.238,.266,.307,.331])b.rod(0,0,s,0,0,s+.007,.068,steel,5)
  b.rod(0,0,.347,0,0,.36,.069,0xffebbc,8)
  b.rod(0,.039,.177,0,.05,.177,.016,0xbd532b,3)
+ const floorTorch=b.finish(scene)
+ floorTorch.visible=false
+ const lens=glow(floorTorch,0,.013,.38,.89,.95,0xffec98,.87)
+ b=batch()
  b.ball(.056,-.031,.093,.042,.067,.095,black,7,-.26,.1,.14)
  b.rod(.085,-.076,.035,.208,-.21,-.13,.072,indigo,7)
  b.rod(.068,-.061,.041,.103,-.098,.012,.079,0x15242f,7)
@@ -40,6 +44,8 @@ export function playerBody(render,{batch}){
  matte.uniforms=render.unis
  matte.fragmentShader=matte.fragmentShader.replace('float beam=flash*','float beam=.037*')
  torch.material=matte
+ const barrel=new T.Mesh(floorTorch.geometry,matte)
+ torch.add(barrel)
  const local=new T.Vector3()
  function pose(p,walk,speed,jumpY,power,lean,t){
   group.position.set(p.x,floor(p.s)+jumpY,-p.s)
@@ -51,8 +57,16 @@ export function playerBody(render,{batch}){
    mesh.position.y=Math.max(0,j*cos(walk))*.123*motion
    mesh.rotation.x=j*sin(walk)*.17*motion
   }
+  floorTorch.visible=!!p.lost
+  if(p.lost){
+   const a=p.lost,k=clamp(a.age/.46),h=1.19*(1-k*k)+.084+Math.max(0,.15*sin((a.age-.46)*16))*clamp((.79-a.age)*4)*+(k>=1)
+   floorTorch.position.set(a.X+(a.x-a.X)*k,floor(a.s)+h,-a.S-(a.s-a.S)*k)
+   floorTorch.rotation.set((1-k)*PI,1.09*k-a.yaw,.56*k)
+   lens.material.opacity=.61+.24*sin(6*t)
+   render.unis.lostLamp.value.copy(floorTorch.position)
+  }else render.unis.lostLamp.value.y=-99
   let scale=clamp(cam.aspect,.64,1)
-  torch.visible=power>.018
+  torch.visible=!p.lost&&!p.attack&&power>.018
   if(!torch.visible)return
   local.set(.25*scale+lean*.39,-.197-.4*(1-power)+cos(walk*2)*motion*.009+.003*sin(t*1.9),-.338)
   torch.position.copy(local.applyQuaternion(cam.quaternion)).add(cam.position)

@@ -1,10 +1,11 @@
+import {river} from './river.js'
 import * as T from 'three'
 import {builder,PI,TAU,cos,sin,abs,rng,rnd,clamp,damp} from './geometry.js'
 import {items,site,floor} from './map.js'
 export function world(render,mobile){
  const {scene,unis}=render
  const make=builder(render),{batch,glow,shade}=make
- const rooms=[],hooks=[],solids=[],gates=[],keeps=[],response=[0,0,0,0,0]
+ const rooms=[],hooks=[],solids=[],gates=[],keeps=[],response=[0,0,0,0,0,0]
  let G,B,box,ball,rod,label,face
  const tile=0xcde1d9,ink=0x154449,chrome=0xbae1d8,gold=0xffbd6b,walnut=0x733b28,linen=0xffe6b9,blue=0x407378
  const solid=(x,s,w,d)=>solids.push([x-w*.5,s-d*.5,x+w*.5,s+d*.5])
@@ -353,16 +354,16 @@ export function world(render,mobile){
   box(0,-.093,110.15+.3*i,4.53,.175,.29,[0xb58168,0xa17862,0xb1886e][i%3],3)
   for(let j of [-1,1])ball(2.01*j,-.002,110.15+.3*i,.024,.01,.024,ink,5,0,0,0,true)
  }
- solid(0,139.6,5,.44)
+ // The concrete bridge continues at the end of the pier.
  for(let j=0;j<23;j++){
-  let a=PI*(.008+.984*j/22),r=rng(70,128)
-  ball(r*cos(a),-7,130+r*sin(a),rng(12,36),rng(8,20),rng(12,33),0x56476d,7,0,0,0,true)
+  let a=PI*(.008+.984*j/22),r=rng(151,178)
+  ball(r*cos(a),-7,143+r*sin(a),rng(12,36),rng(8,20),rng(12,33),0x56476d,7,0,0,0,true)
  }
  for(let i=0;i<60;i++){
-  let x=rng(-11,14),s=rng(145,165)
+  let x=i%2?rng(8,16):rng(-22,-18),s=rng(139,150)
   ball(x,-1.13,s,rng(2,5),rng(1.33,3.1),rng(2,5),0x443746,7,0,0,0,true)
  }
- const lx=2.41,lz=152
+ const lx=10.71,lz=148
  for(let k=0;k<6;k++)B.geo(new T.CylinderGeometry(2.69-.223*k,2.914-.223*k,2.7,32),lx,2.59+k*2.7,lz,1,1,1,k%2?0xe25139:0xfadbb6,7)
  for(let y of [17.51,20.55])rod(lx,y-.19,lz,lx,y+.19,lz,2.42,0x322c35,5)
  for(let i=0;i<12;i++){
@@ -380,6 +381,9 @@ export function world(render,mobile){
   const boat=b.finish(G,x,y,s);boat.rotation.y=i;boat.scale.setScalar(rng(1,3))
   hooks.push(t=>{boat.position.y=y+.36*sin(t*.76+i);boat.rotation.z=.17*sin(t*.66+i);boat.rotation.y=i+t*.12+response[4]*PI;boat.position.z=-s-response[4]*19;boat.position.x=x*(1-response[4]*.57)})
  }
+ end()
+ room()
+ river({B,G,batch,glow,solid,arch,hooks,wall})
  end()
  // Landmarks and recoverable objects
  function fold(b,x,y,s,c,boat=false){
@@ -424,9 +428,51 @@ export function world(render,mobile){
    }
   }
   if(i===4)fold(b,0,0,0,red,true)
+  if(i===5){
+   b.box(0,0,0,.74,.47,.12,0xe32715,7)
+   b.box(0,.04,-.066,.68,.27,.026,linen,7)
+   b.box(0,.045,-.086,.52,.132,.02,ink,7)
+   for(let j of [-1,1]){
+    b.rod(.18*j,.051,-.094,.18*j,.051,-.11,.061,linen,7)
+    b.rod(.18*j,.051,-.11,.18*j,.051,-.119,.034,ink,5)
+   }
+  }
   const mesh=b.finish(g,x,y,s)
   const shine=glow(g,x,y,s-.14,1.74,1.92,0xff7e39,.37)
   keeps.push({mesh,shine,f:0})
+ }
+ // Only the player who chooses a fear level can see the following anomalies.
+ const omens=[]
+ function omen(n,b,x,y,s,index){
+  let o=b.finish(rooms[n],x,y,s);o.visible=false
+  omens.push({o,n,x,y,s,index})
+ }
+ // A shoal of wet tethers drawn up from the tile bed.
+ for(let i=0;i<17;i++){
+  let b=batch(),x=rng(-6.7,6.7),s=rng(13.4,20.6)
+  b.ball(0,0,0,.28,.37,.28,0x400607,14)
+  for(let k=0;k<9;k++)b.rod(.16*sin(k),k*-.32,0,.16*sin(k+1),(k+1)*-.32,0,.016,0x201011,7)
+  omen(0,b,x,0,s,i)
+ }
+ for(let i=0;i<9;i++){
+  let b=batch()
+  b.rod(0,0,0,0,.87,0,.031,0x200502,5);b.ball(0,.88,0,.046,.061,.051,0xff5126,9)
+  b.rod(0,0,0,.56,.08,0,.048,0x28110f,5)
+  omen(1,b,(i%3-1)*1.77,3.42,33.75+(i/3|0)*3.1,i)
+ }
+ // Still, empty uniforms above the seats and in passing train windows.
+ for(let n of [2,3])for(let i=0;i<12;i++){
+  let b=batch()
+  b.ball(0,0,0,.149,.223,.161,0x030408,8,0,0,.17)
+  b.ball(0,-.46,0,.332,.402,.161,0x050807,8)
+  for(let j of [-1,1])b.ball(.058*j,.002,-.15,.018,.009,.017,0xffbb79,9)
+  omen(n,b,n===2?[-5.58,-3.32,3.64,6.06][i%4]:3.71,n===2?2.56:2.26,n===2?[59.1,62.5,66.4][i/4|0]:85+i*2,i)
+ }
+ // Channel markers rise from the water like ribs.
+ for(let i=0;i<18;i++){
+  let b=batch(),side=i%2?1:-1
+  for(let k=0;k<9;k++)b.rod(-side*k*k*.041,k*1.34,0,-side*(k+1)**2*.041,(k+1)*1.34,0,.23-.019*k,0x242a28,7)
+  omen(4,b,side*(5.7+.14*i),0,125+i*1.36,i)
  }
  let dust=new T.BufferGeometry(),dots=[]
  for(let i=0;i<(mobile?1300:3500);i++)dots.push(rng(-8,8),rng(.1,7.6),-rng(0,138))
@@ -436,9 +482,20 @@ export function world(render,mobile){
  function update(t,p,dt,trigger){
   motes.position.set(.4*sin(t*.31),.32*cos(t*.29),.22*sin(t*.4))
   let i=site(p.s)
-  rooms.forEach((g,n)=>{g.visible=abs(i-n)<=1})
-  for(let n=0;n<5;n++)response[n]=p.found.includes(n)?Math.min(1,response[n]+dt/[1,1,2.8,6,5][n]):0
+  rooms.forEach((g,n)=>{g.visible=abs(i-n)<=1 || n===5&&p.s>99})
+  for(let n=0;n<6;n++)response[n]=p.found.includes(n)?Math.min(1,response[n]+dt/[1,1,2.8,6,5,2.6][n]):0
   hooks.forEach(fn=>fn(t,p))
+  for(let {o,n,x,y,s,index:k} of omens){
+   let awake=p.level>=2&&p.found.includes(n)&&Math.abs(p.s-s)<26
+   o.visible=awake
+   if(!awake)continue
+   let u=response[n]
+   if(n===0)o.position.y=-1.1+(2.12+k*.173)*u+.28*sin(t+k)
+   if(n===1){o.rotation.z=10*u+t*(2+k*.56);o.scale.setScalar(Math.min(u*3,1))}
+   if(n===2)o.position.y=y-1.43+1.43*clamp(u*3.6-k*.19)
+   if(n===3){o.position.z=-s-31*u*u;o.rotation.y=-PI/2;o.visible=o.position.z>-109.9}
+   if(n===4)o.position.y=-14+13.56*clamp(u*2-k*.058)
+  }
   for(let g of gates){
    let d=Math.hypot(g.s-p.s,g.x-p.x),should=d<(g.active?5.6:4.6)
    if(should!==g.active){if(should)trigger(g);g.active=should}

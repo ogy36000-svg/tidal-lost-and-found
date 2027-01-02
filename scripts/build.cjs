@@ -27,7 +27,7 @@ async function build(offline){
   let html=template.replace('/*BUNDLE*/',()=>bundle.outputFiles[0].text.replace(/<\/script/gi,'<\\/script'))
   if(!offline) html=html.replace('</head>',[
     '<meta property="og:title" content="潮汐失物处 · Tidal Lost & Found">',
-    '<meta property="og:description" content="第一人称走过五个相连的梦境，找回遗落的夏天。默认纯浏览，可在手机或电脑上玩。">',
+    '<meta property="og:description" content="第一人称走过六个相连的梦境，找回遗落的夏天。默认纯浏览，可在手机或电脑上玩。">',
     '<meta property="og:type" content="website">',
     '<meta property="og:image" content="https://ogy36000-svg.github.io/tidal-lost-and-found/cover.jpg">',
     '<meta name="twitter:card" content="summary_large_image">',

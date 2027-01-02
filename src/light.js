@@ -49,7 +49,8 @@ export const fragment=`
 varying vec3 P,N,C;
 varying float K;
 varying vec2 U;
-uniform float clock,dread,flash,burst,sunrise;
+uniform float clock,dread,flash,burst,sunrise,voidMix,fault,omen,burn,darken,spasm;
+uniform vec3 lostLamp;
 uniform vec3 forward,eye;
 uniform sampler2D grainMap,letters;
 float sat(float a){return clamp(a,0.,1.);}
@@ -153,6 +154,15 @@ void main(){
   light*=.96+.09*sin(x*2.+14.*noise(uv*.15+clock*.03)+clock*.51);
   ao*=.42+.58*ramp(-.28,1.,y);fog=vec3(.085,.31,.47);haze=.037;
   sp=vec3(.33,.8,1.)*pow(max(0.,dot(n,normalize(view+L))),22.);
+ }else if(z>=140.){
+  vec3 to=vec3(sign(x)*3.-x,2.9-y,cell(z-145.,10.1));
+  L=normalize(to);
+  float nearLight=roundLight(to*.59);
+  float window=roundLight(vec3(ax-3.9,y-7.9,cell(z-147.,15.))*.21);
+  light=vec3(.16,.28,.33)*(.83+.42*facing)+vec3(.42,.76,.76)*window+vec3(1.18,.5,.19)*nearLight;
+  light+=vec3(.3,.52,.51)*ramp(7.,19.,y)*(.8+.36*m);
+  fog=vec3(.32,.53,.58);haze=.026;
+  sp=vec3(.9,.66,.23)*pow(max(0.,dot(n,normalize(view+L))),25.);
  }else{
   L=normalize(vec3(-.38,.22,-1.));
   light=vec3(.51,.43,.57)*(.66+.45*facing)+vec3(1.,.59,.29)*(.24+.96*max(0.,dot(n,L)));
@@ -160,8 +170,14 @@ void main(){
   fog=vec3(1.,.65,.63);haze=.011;
  }
  float cone=dot(normalize(P-eye),forward);
- float beam=flash*smoothstep(.824,.97,cone)*(.41+.65*smoothstep(.943,.97,cone)+.2*exp(-abs(cone-.93)*108.))*15./(5.+d*d);
- vec3 c=col*((light*ao+gloss*sp)*(1.-dread*.34)+vec3(1.,.94,.79)*beam*(.46+.57*max(0.,dot(n,view))));
+ float beam=flash*smoothstep(.824,.97,cone)*(.41+.65*smoothstep(.943,.97,cone)+.2*exp(-abs(cone-.93)*108.))*34./(9.+d*d);
+ float affected=clamp(dread*.61+darken*.27,0.,.91);
+ float extinction=1.-affected;
+ if(dread>.22){
+  float roll=smoothstep(.1,.83,.5+.5*sin(length(P-eye)*.63-clock*1.57));
+  extinction*=1.-.46*roll*darken;
+ }
+ vec3 c=col*((light*ao+gloss*sp)*extinction+vec3(1.,.94,.79)*beam*(.46+.57*max(0.,dot(n,view))));
  if(metal>.5)c+=vec3(.27,.38,.42)*pow(1.-abs(dot(n,view)),2.)+.15*abs(n.y);
  if(k==8)c=C;
  if(k==9)c=C*(1.63+.04*sin(clock*5.));
@@ -169,8 +185,26 @@ void main(){
  if(k==13)c=C*(.6+noise(vec2(U.x*3.,U.y*4.-clock*.7))*.43);
  if(k==14)c+=C*(.16+.34*pow(1.-abs(dot(n,view)),2.));
  if(k==15)c+=vec3(.13,.19,.21)*pow(1.-abs(dot(n,view)),2.);
+ if(k==8||k==9||k==12||k==13){
+   c*=clamp(1.-.44*dread-.44*darken,.075,1.);
+   if(omen>.5&&omen<1.5&&z>22.&&z<48.)c*=vec3(1.,1.-fault*.93,1.-fault*.98);
+ }
+ if(k==16||k==17||k==18){
+  float wet=pow(max(0.,dot(n,normalize(view+vec3(-.31,.59,.56)))),22.);
+  float rim=pow(1.-abs(dot(view,n)),2.);
+  vec3 flesh=C*(.82+.29*m+.16*sin(160.*uv.x+19.*m))+.14*rim;
+  c=mix(c,flesh,.78)+vec3(.925,.69,.53)*wet*.57;
+  if(k==17)c=C*(.84+.4*wet+.21*rim);
+  if(k==18)c=C*(.9+.23*sin(clock*6.+uv.y*13.));
+ }
+ if(k==15||k==16||k==17||k==18){
+  float scar=smoothstep(.38,.55,burn+m+.17*cos(P.y*13.+4.*clock));
+  c=mix(c,c*.15+vec3(1.,.22,.035)*(.31+1.73*max(r,0.)),scar*burn);
+ }
+ if(lostLamp.y>-.5)c+=vec3(1.,.64,.23)*col*1.35*roundLight((P-lostLamp)*1.98);
  float f=1.-exp(-haze*max(0.,d-1.));
- c=mix(c,fog*(1.-.48*dread),min(1.,f*f*1.68));
+ c=mix(c,fog*(1.-.61*dread-.14*darken),min(1.,f*f*1.68));
+ if(z>140.)c=mix(c,vec3(.17,.29,.31)*(1.-dread*.61),smoothstep(32.,80.,d)*.43);
  c+=vec3(1.,.7,.42)*burst*.064;
  gl_FragColor=vec4(c,1.);
 }`

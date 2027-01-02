@@ -1,13 +1,14 @@
+import {bloom,smoke} from './bloom.js'
 import * as T from 'three'
 import {PI,TAU,sin,cos,rnd,rng,clamp,damp} from './geometry.js'
-import {floor,site,slide,pathX} from './map.js'
+import {floor,site,slide,pathX,clearLine,detour} from './map.js'
 
-// The night flower. A pleated mantle, a ring of hollow porcelain petals,
+// The night flower. A pleated mantle, hinged jaws,
 // four trailing arms and a pair of weight-bearing, jointed legs.
 function figure(scene,{batch,shade,glow}){
  const root=new T.Group(),body=new T.Group(),head=new T.Group()
  root.add(body);body.add(head);scene.add(root)
- head.position.y=2.54
+ head.position.y=2.43;head.position.z=.11
  let wax=0xeee2ba,jet=0x0a1016,silk=0x19262b,brass=0xa2804b
  let b=batch()
  b.ball(0,1.97,0,.295,.473,.192,jet,7)
@@ -31,31 +32,7 @@ function figure(scene,{batch,shade,glow}){
   b.rod(x,2.18,0,x*t,1.91,i*.025,.027,jet)
  }
  b.finish(body)
- b=batch()
- b.ball(0,0,-.022,.166,.23,.171,0x050707,7)
- b.ball(0,.02,-.19,.029,.049,.026,0xfcdc84,9)
- for(let j=0;j<58;j++){
-  let a=j*TAU/58,v=a+TAU/58
-  b.rod(.51*cos(a),.51*sin(a),.12,.51*cos(v),.51*sin(v),.12,.009,brass,5)
-  if(j%2===0){
-   let r=rng(.53,.7)
-   b.rod(.35*cos(a),.35*sin(a),.114,r*cos(a),r*sin(a),.139,.006,brass,5)
-  }
- }
- b.finish(head)
- let petals=[]
- for(let i=0;i<16;i++){
-  let a=i*TAU/16,r=i%2?.335:.48
-  let b=batch()
-  const point=(v,side)=>[side*.098*Math.pow(Math.max(.001,sin(v*PI)),.77),v*r,.22*v*v-.09*sin(v*PI)+.036*Math.abs(side)]
-  for(let j=0;j<8;j++)for(let k of [-1,1]){
-   let u=j/8,v=u+.125
-   b.face([point(u,0),point(u,k),point(v,k),point(v,0)],i%2?0xad997c:wax,7)
-  }
-  let petal=b.finish(head,-.136*sin(a),.136*cos(a),-.18)
-  petal.rotation.order='ZXY';petal.rotation.z=a;petals.push(petal)
- }
- glow(head,0,.025,-.263,.49,.49,0xffc774,.39)
+ const openMouth=bloom(head,{batch,glow})
  const arms=[],legs=[]
  for(let j of [-1,1]){
   for(let i=0;i<2;i++){
@@ -91,17 +68,21 @@ function figure(scene,{batch,shade,glow}){
   o.position.set(x,y,z);v.set(X-x,Y-y,Z-z)
   o.scale.y=v.length();o.quaternion.setFromUnitVectors(up,v.normalize())
  }
- function pose(t,speed,dt,lunge){
+ function pose(t,speed,dt,lunge,recoil=0,chew=0){
   stride+=speed*dt*PI/1.05
   let bob=.046*cos(2*stride)+.025*sin(2.1*t)
   body.position.y=bob;body.rotation.z=.036*sin(stride)+.019*sin(t)
-  body.rotation.x=.086+lunge*.12
-  head.rotation.z=.36*sin(.91*t)+.51*lunge
+  body.rotation.x=.09+.144*clamp(speed/4)+lunge*.23-.48*recoil
+  body.position.y-=.199*clamp(speed/4)
+  head.rotation.x=-body.rotation.x+.09*sin(t*2.2)
+  head.position.y=2.36+.085*sin(t*2.64)-.2*lunge
+  head.scale.setScalar(.81+.24*lunge)
+  head.rotation.z=.27*sin(.91*t)+.23*lunge
   head.rotation.y=.21*cos(.81*t)
-  petals.forEach((o,i)=>o.rotation.x=.1+.15*sin(1.76*t+i*.81)+lunge*.36)
+  openMouth(t,.31+.65*lunge+.1*sin(t*4.82),recoil,chew)
   for(let {j,i,shoulder,elbow} of arms){
    shoulder.rotation.z=j*(i?1.72+.44*sin(1.6*t+j):.29+.23*cos(t*.7+j))
-   shoulder.rotation.x=(i?.59:-.42)*j*sin(stride)+.16*sin(t)-lunge*.72
+   shoulder.rotation.x=(i?.59:-.62)*j*sin(stride)+.16*sin(t)-lunge*1.01+recoil*.74
    elbow.rotation.x=(i?-.35:-.52)+.27*sin(1.6*t+j)+.14*sin(stride)
    elbow.rotation.z=-j*(i?1.43+.47*cos(t*1.7):.49)
   }
@@ -116,79 +97,168 @@ function figure(scene,{batch,shade,glow}){
   }
  }
  root.visible=false
- return {root,pose}
+ return {root,pose,head}
 }
-export function visitor(scene,world,sound){
- let model,active=false,trail=[],round=0,delay=3.2,age=0,charge=0,caught=0,step=0,safe=0
+
+// Physical pursuit and the bite use the very same articulated model. During a
+// catch the controller stops. The head stays in front of the lens until signal loss.
+export function visitor(render,world,sound){
+ const {scene,arms,cam}=render,steam=smoke(scene,world.make.soft)
  const npc={x:0,s:0}
+ let model,phase='idle',delay=0,age=0,run=0,round=0,step=0,route=[],nextPlan=0
+ let retreat=0,scorch=0,targetYaw=0,eventPending=false,catchTime=0,shout=false
+ const mark=new T.Vector3(),target=new T.Vector3()
+ function clear(p){
+  if(model){
+   if(model.root.parent!==scene)scene.add(model.root)
+   model.root.visible=false
+  }
+  p.panic=p.pan=p.burning=p.hunter=p.bite=p.blind=0
+  p.attack=false;p.hint='';p.danger=false
+  steam(0,p,npc);phase='idle';scorch=catchTime=retreat=0
+ }
  function dismiss(p){
-  active=false;trail=[];if(model)model.root.visible=false
-  p.panic=0;age=charge=caught=0;delay=p.level===4?5.8:p.level===2?3.4:8.2;safe=0
-  sound.duck(1)
+  clear(p);round=0;eventPending=false
+  delay=[99,99,4.3,5.1,3.1][p.level]
+ }
+ function leave(p){
+  clear(p)
+  delay=p.level===4?rng(4.2,7.1):rng(8.5,12.4)
+  if(eventPending){delay=1;eventPending=false}
+ }
+ function provoke(p){
+  if(p.level<2||p.attack)return
+  if(phase==='idle')delay=Math.min(delay,p.level===2?.9:.37)
+  else if(phase==='retreat')eventPending=true
+  else if(phase==='chase')age=Math.max(age,.92)
+ }
+ function spawn(p){
+  const far=p.level===2,dist=far?10.8:p.level===4?7.8:9.4
+  const dir=round===0||far?0:[0,PI,1.27,-1.27,PI*.92][round%5]
+  let best=null,score=-Infinity
+  for(let i=0;i<32;i++){
+   const a=p.yaw+dir+i*2.399963
+   const d=dist*(1-.38*(i%4)/3)
+   let x=p.x-d*sin(a),s=p.s+d*cos(a)
+   if(i>=24){s=p.s+(i%2?1:-1)*d;x=pathX(s)}
+   if(s<.4||s>200.4)continue
+   const width=s<2?1.7:s<22?11.2:s<48?3.1:s<73?8.35:s<80?3.4:s<110?3.26:s<154?1.8:s<172?3.8:s<192?2.76:4.39
+   if(Math.abs(x)>width||p.s<22&&s>22&&Math.abs(x)>1.6)continue
+   const v={x,s};if(!clearLine(v,v,world.solids,.46))continue
+   let visible=clearLine(p,v,world.solids,.13)
+   if(far&&!visible)continue
+   const heading=Math.atan2(p.x-x,s-p.s)
+   const goal=3.7*cos(heading-p.yaw-dir)+(visible?6:0)-Math.abs(d-dist)*.34
+   if(goal>score){score=goal;best=v}
+  }
+  if(!best){delay=.72;return}
+  model??=figure(scene,world.make)
+  Object.assign(npc,best);model.root.visible=true
+  age=step=nextPlan=scorch=0;route=[];shout=false;phase=far?'glimpse':'chase';round++
+  const pan=relative(p).pan
+  sound.play(far?'gasp':'riser',far?.33:.48,far?.74:1.18,pan)
+  if(!far)sound.play('creak',.38,.44,pan,.21)
+ }
+ function relative(p){
+  const dx=npc.x-p.x,dz=npc.s-p.s,d=Math.max(.0001,Math.hypot(dx,dz))
+  return {d,dot:(dz*cos(p.yaw)-dx*sin(p.yaw))/d,pan:clamp((dx*cos(p.yaw)+dz*sin(p.yaw))/d,-1,1)}
+ }
+ function catchPlayer(p){
+  phase='grab';catchTime=0;targetYaw=Math.atan2(p.x-npc.x,npc.s-p.s)
+  p.attack=true;p.auto=false;p.flash=false;p.hint='';p.panic=1;p.hunter=0;p.burning=0
+  sound.play('gasp',.83,.8)
+ }
+ function grasp(t,p,dt){
+  catchTime+=dt;let a=catchTime
+  p.yaw+=Math.atan2(sin(targetYaw-p.yaw),cos(targetYaw-p.yaw))*(1-Math.exp(-dt*28))
+  p.pitch=damp(p.pitch,0,16,dt)
+  if(a>=.19&&model.root.parent!==arms){
+   arms.add(model.root);sound.shock(round%3)
+  }
+  p.bite=clamp((a-.14)*4)*(1-clamp((a-1.08)*4))
+  p.blind=clamp((a-1.04)*6)
+  model.pose(t,0,dt,1,0,clamp((a-.87)*7))
+  if(a>=1.51){leave(p);p.rewind=true;delay=p.level===4?6.2:8}
+ }
+ function lockToLens(p){
+  if(phase!=='grab'||!model||model.root.parent!==arms)return
+  let a=catchTime,k=clamp((a-.19)/.32),bite=clamp((a-.86)/.22)
+  const depth=2.23-1.13*(1-(1-k)**3)-.37*bite+.034*sin(22*a)
+  let root=model.root
+  root.quaternion.copy(cam.quaternion);root.rotateZ(.088*sin(a*10))
+  root.position.set(0,0,0);model.head.getWorldPosition(mark)
+  target.set(.024*cos(a*17),-.018*sin(a*14),-depth).applyQuaternion(cam.quaternion).add(cam.position)
+  root.position.copy(target.sub(mark));root.updateMatrixWorld()
  }
  function update(t,p,dt){
-  if(p.level<2||p.ended){if(active)dismiss(p);return}
-  if(p.s>131){if(active)dismiss(p);return}
-  if(!active){
-   if(p.s<3)return
-   delay-=dt
-   if(delay>0)return
-   model??=figure(scene,world.make)
-   let ahead=p.level===2||round%2===0
-   npc.s=clamp(p.s+(ahead?10:-8.7),.3,134)
-   npc.x=pathX(npc.s);slide(npc,world.solids)
-   active=true;model.root.visible=true;age=0;round++
-   sound.play('creak',.42,.54,ahead?.34:-.45)
-   sound.duck(.52)
+  p.hint='';p.danger=false
+  if(p.level<2){if(phase!=='idle')dismiss(p);return}
+  if(phase==='grab'){grasp(t,p,dt);return}
+  if(phase==='idle'){
+   // Allow a short grace period for learning the controls at the entrance.
+   delay-=dt*(p.s<1.5&&round===0&&!p.outage&&p.fault<=0?.38:1)
+   if(delay<=0)spawn(p)
+   if(phase==='idle')return
   }
-  age+=dt
-  let dist=Math.hypot(npc.s-p.s,npc.x-p.x)
-  let dot=((npc.s-p.s)*cos(p.yaw)-(npc.x-p.x)*sin(p.yaw))/Math.max(.01,dist)
-  let clear=!world.solids.some(([l,b,w,h])=>{
-   let dx=npc.x-p.x||1e-7,dz=npc.s-p.s||1e-7
-   let a=(l-p.x)/dx,c=(w-p.x)/dx,e=(b-p.s)/dz,f=(h-p.s)/dz
-   return Math.max(0,Math.min(a,c),Math.min(e,f))<=Math.min(1,Math.max(a,c),Math.max(e,f))
-  })
-  let lit=clear&&p.flash&&dot>.91&&Math.abs(p.pitch)<.64&&dist<12
-  if(!trail.length||Math.hypot(trail.at(-1).s-p.s,trail.at(-1).x-p.x)>.47)trail.push({s:p.s,x:p.x})
-  if(trail.length>70)trail.shift()
-  let speed=0
-  if(p.level===2){
-   if(dist<5.7){dismiss(p);return}
-   if(age>5||lit)safe+=dt*3.6
-  }else if(!caught){
-   charge=clamp(charge+(lit?dt:-dt*.55),0,1.6)
-   if(charge>(p.level===3?.76:1.31)){
-    sound.play('coat',.46,.48);safe+=dt*3.9
+  const {d,pan,dot}=relative(p)
+  let sight=clearLine(npc,p,world.solids)
+  let lit=sight&&p.flash&&p.charge>0&&dot>.868&&Math.abs(p.pitch-Math.atan2(floor(npc.s)-floor(p.s)+.31,d))<.63&&d<13.6
+  let side=dot<-.55?'身后':pan<-.39?'左边':pan>.39?'右边':'前方'
+  let speed=0,chew=0,rush=.15
+  p.pan=pan;age+=dt;nextPlan-=dt
+  if(phase==='glimpse'){
+   if(age>4.1||d<5.6||lit&&age>.61){leave(p);return}
+   p.panic=.17;p.hunter=.16
+  }else if(phase==='retreat'){
+   retreat+=dt
+   let v=3.81*(1-clamp(retreat/1.6))
+   npc.s+=(npc.s-p.s)/d*v*dt;npc.x+=(npc.x-p.x)/d*v*dt;slide(npc,world.solids,.36)
+   p.burning=clamp(1.17-retreat*.7);p.hunter*=Math.exp(-dt*5);p.panic*=Math.exp(-dt*2)
+   if(retreat>1.6){leave(p);return}
+  }else{
+   p.danger=true;p.hunter=(sight?1:.49)*clamp(1.3-d/16,.19,.94)
+   p.panic=clamp(.22+.75*(1-d/10)+(p.outage?.085:0),.1,.98)
+   if(!shout&&age>.82){sound.play('snarl',.64,p.level===4?.94:.79,pan);shout=true}
+   scorch=clamp(scorch+dt*(lit?1:-.71),0,2)
+   p.burning=damp(p.burning,lit?1:0,lit?7:4,dt)
+   if(lit&&scorch<=dt+.001)sound.play('hiss',.69,1.31,pan)
+   const required=p.level===4?1.04:.64
+   p.hint=lit?'继续照住它':side+'　·　'+(p.lost?'捡起手电':p.outage?'快跑':p.flash?'对准花口':'开手电')
+   if(scorch>=required){
+    phase='retreat';retreat=0;p.panic*=.78;p.scaredOff++;p.hint=''
+    sound.play('hiss',.96,.84,pan);sound.play('snarl',.41,1.27,pan,.08)
+   }else{
+    let pace=(p.level===4?4.18:2.88)+(p.outage?.94:0)
+    let pause=p.lost&&p.lost.age<1.46||p.breathingRoom>0
+    speed=pace*clamp((age-.69)*2.25)*(lit?-.16:pause?0:1)
+    if(!sight&&nextPlan<=0){
+     route=detour(npc,world.solids,p.x,p.s,.34);nextPlan=.51
+    }
+    while(route.length&&Math.hypot(route[0][0]-npc.x,route[0][1]-npc.s)<.36)route.shift()
+    const [X,S]=!sight&&route.length?route[0]:[p.x,p.s]
+    let dx=X-npc.x,dz=S-npc.s,l=Math.max(.1,Math.hypot(dx,dz))
+    if(d<1.49&&sight&&!lit&&!pause){
+     if(age>.66){catchPlayer(p);steam(0,p,npc);return}
+     speed=0
+    }
+    const amount=Math.min(dt*speed,Math.max(0,d-1.14))
+    npc.x+=amount*dx/l;npc.s+=amount*dz/l
+    slide(npc,world.solids,.32)
+    step+=Math.abs(amount)
+    if(step>.91){
+     step=0;sound.play('wood',clamp(2.11/d,.16,.62),.49+.083*rnd(),pan)
+     sound.play('thud',.37,.49,pan,.047)
+    }
+    rush=clamp(.29+Math.abs(speed)*.088+(1-d/9)*.34)
    }
-   if(!safe){
-    speed=(p.level===3?2.44:3.86)*clamp((age-.59)*1.65)*(lit?.34:1)
-    let target=trail[0]
-    while(trail.length>1&&Math.hypot(npc.s-target.s,npc.x-target.x)<.75){trail.shift();target=trail[0]}
-    let X=target.x,Z=target.s
-    if(Math.abs(Z-npc.s)>2.25)X=pathX(npc.s+Math.sign(Z-npc.s)*1.6)
-    let dx=X-npc.x,dz=Z-npc.s,m=Math.max(.08,Math.hypot(dx,dz))
-    npc.x+=dx*speed*dt/m;npc.s+=dz*speed*dt/m
-    slide(npc,world.solids,.245)
-    step+=dt*speed
-    if(step>1.08){step=0;sound.play('wood',clamp(1.32/(.8+dist),.08,.45),.49+.025*rnd(),clamp((npc.x-p.x)/6,-.92,.92))}
-    if(clear&&dist<1.31){caught=.01;sound.shock(round%3)}
-   }
   }
-  if(safe>0)safe+=dt*2.1
-  if(safe>=1||age>23||dist>21){dismiss(p);return}
-  if(caught){
-   caught+=dt
-
-   npc.x=damp(npc.x,p.x-.66*sin(p.yaw),24,dt);npc.s=damp(npc.s,p.s+.66*cos(p.yaw),24,dt)
-   if(caught>.68){dismiss(p);return}
-  }
-  p.panic=p.level===2?0:clamp(1-dist/10)*.79+(caught?.28:0)
-  let {root,pose}=model
-  root.position.set(npc.x,floor(npc.s)-Math.min(1,caught*5)*.92,-npc.s)
-  root.rotation.y=Math.atan2(p.x-npc.x,npc.s-p.s)
-  root.scale.setScalar(Math.max(.001,Math.min(1,age*2.3,1-safe)))
-  pose(t,speed,dt,clamp(caught*5))
+  if(age>24||d>20.6){leave(p);return}
+  const {root,pose}=model
+  root.position.set(npc.x,floor(npc.s),-npc.s)
+  root.rotation.set(0,Math.atan2(p.x-npc.x,npc.s-p.s),0)
+  root.scale.setScalar(Math.max(.01,Math.min(1,age*3.8,phase==='retreat'?clamp((1.6-retreat)*2):1)))
+  pose(t,Math.abs(speed),dt,rush,p.burning,chew)
+  steam(t,p,root)
  }
- return {dismiss,update,get active(){return active},get npc(){return active?npc:null}}
+ return {dismiss,provoke,update,lockToLens,get active(){return phase!=='idle'},get phase(){return phase},get npc(){return phase!=='idle'?npc:null},get model(){return model?.root}}
 }

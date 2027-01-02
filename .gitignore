@@ -17,3 +17,5 @@ __pycache__/
 *.pyc
 !docs/Tidal-Walk-2.zip
 !docs/Tidal-Walk-2.blend
+!docs/Tidal-Undertow-3.zip
+!docs/Tidal-Undertow-3.blend

@@ -14,14 +14,15 @@ async function run(){
   let full=await page.evaluate(()=>{
    let {r,p,start,world3,ghost}=window.tide
    p.level=4;start(false);p.s=4
-   for(let i=0;i<159;i++)ghost.update(i/24,p,1/24)
+   ghost.dismiss(p);ghost.provoke(p)
+   for(let i=0;i<32;i++)ghost.update(i/24,p,1/24)
    world3.update(3,p,.01,()=>{})
    r.scene.updateMatrixWorld(true)
    let objects=[]
    function read(parent,area){
     parent.traverse(o=>{
      const g=o.geometry
-     if(!g?.attributes.kind)return
+     if(!g?.attributes.kind||!o.visible)return
      const mat=o.matrixWorld.elements
      const buf=ar=>{
       let v=new Uint8Array(ar.buffer,ar.byteOffset,ar.byteLength),s=''
@@ -33,7 +34,8 @@ async function run(){
     })
    }
    world3.rooms.forEach(read)
-   read(r.scene.children.at(-1),5)
+   if(!ghost.model)throw Error('Cannot export the visitor before spawn')
+   read(ghost.model,6)
    return {objects,atlas:r.unis.letters.value.image.toDataURL().split(',')[1]}
   })
   fs.writeFileSync(path.join(out,'map.json'),JSON.stringify(full.objects))

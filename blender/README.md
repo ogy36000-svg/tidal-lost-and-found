@@ -1,6 +1,6 @@
-# 2.0 连续地图
+# 3.0 暗潮六境
 
-[直接下载 Blender 工程](https://ogy36000-svg.github.io/tidal-lost-and-found/Tidal-Walk-2.blend)。文件使用 Blender 4.2.1 LTS 制作，五个梦境沿 Y 轴顺次排列。第六个集合是夜花，为避免惊吓，视口和渲染默认都关闭。第七个集合含五台相机和区域光。标牌图集已打包到文件中。
+[直接下载 Blender 工程](https://ogy36000-svg.github.io/tidal-lost-and-found/Tidal-Undertow-3.blend)。文件使用 Blender 4.2.1 LTS 制作，六个梦境沿 Y 轴顺次排列。第七个集合是夜花，为避免惊吓，视口和渲染默认都关闭。第八个集合含六台相机和区域光。选择「06 无底河」相机并按 Ctrl + 小键盘 0，再用 F12 渲染河上的引水口。标牌图集已打包到文件中。
 
 这是游戏地图与角色造型的静态可编辑快照。水面、灯光和材质用 Blender 节点重建，外观和实时游戏会有差异。移动、交互、追逐、关节动作及音乐在游戏源码中实现。场景内部分建筑合并为网格，在编辑模式下可按松散块分离。
 
@@ -11,7 +11,7 @@ node blender/capture.cjs blender/output
 blender --background --factory-startup --python-exit-code 1 --python blender/walk.py -- blender/output
 ```
 
-导出器以本地文件向独立浏览器提供游戏内容，将网格和贴图写入指定目录。工程生成在该目录的上一级，文件名为 `潮汐失物处_连续五境.blend`。重建会更新同名工程，手工修改时请另存。
+导出器以本地文件向独立浏览器提供游戏内容，将网格和贴图写入指定目录。工程生成在该目录的上一级，文件名为 `潮汐失物处_暗潮六境.blend`。重建会更新同名工程，手工修改时请另存。
 
 ## 1.0 全景摄影工程
 
